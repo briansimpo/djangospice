@@ -5,11 +5,11 @@ import click
 
 from pathlib import Path
 
-from .plugins import plugin_installer
-from .plugins.generator import PluginGenerator, PluginConfig
-from .exceptions import WizardExit, WizardRestart
-from .prompts import ask, choose
-from .validate import validate_email, validate_name, validate_version
+from ..plugins import plugin_installer
+from ..plugins.generator import PluginGenerator, PluginConfig
+from ..exceptions import WizardExit, WizardRestart
+from ..prompts import ask, choose
+from ..validate import validate_email, validate_name, validate_version
 
 
 @click.group("plugin")

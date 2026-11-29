@@ -1,7 +1,7 @@
 import click
 
-from .plugin import plugin
-from .django import Django
+from .commands.plugin import plugin
+from .commands.django import Django
 
 
 @click.group(cls=Django)
