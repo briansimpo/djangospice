@@ -17,6 +17,7 @@ class DataType(models.TextChoices):
     UUID = "uuid", _("UUID")
 
     JSON = "json", _("JSON")
+    LIST = "list", _("LIST")
 
     FILE = "file", _("File")
     IMAGE = "image", _("Image")

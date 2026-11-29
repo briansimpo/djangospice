@@ -15,6 +15,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.utils.functional import Promise
 from django.db import connection, models
 from django.core.exceptions import ValidationError
+from djangospice.core.datatypes import DataType
 from .managers import SequenceManager
 from .mixins import SerializesModels
 
@@ -372,22 +373,6 @@ class BaseModel(SerializesModels, UUIDModel, TimeStampedModel, DirtyFields, File
         
         data = self.to_dict(**dict_args)
         return json.dumps(data, cls=ModelJSONEncoder, indent=indent)
-    
-    
-class TaskMixin(models.Model):
-    task_id = models.CharField(max_length=200, blank=True, null=True)
-    task_url = models.CharField(max_length=255, blank=True, null=True)
-    
-    class Meta:
-        abstract = True
-    
-    def sync_task_id(self, task_id):
-        self.task_id = task_id
-        self.save()
-        
-    def sync_task_url(self, task_url):
-        self.task_url = task_url
-        self.save()
 
 
 class OptionModel(BaseModel, SequenceField):
@@ -600,21 +585,11 @@ class Versionable(BaseModel):
 
 
 class BaseConfig(UUIDModel):
-    DATA_TYPE_CHOICES = [
-        ("text", "Text"),
-        ("number", "Number"),
-        ("decimal", "Decimal"),
-        ("boolean", "Boolean"),
-        ("list", "List"),
-        ("date", "Date"),
-        ("datetime", "DateTime"),
-        ("time", "Time"),
-    ]
-
+   
     name = models.CharField(max_length=255, unique=True, help_text="Configuration item name, must be unique")
     label = models.CharField(max_length=255, blank=True, null=True,help_text="Optional display label for this setting")
     value = models.CharField(max_length=255, blank=True, null=True, help_text="Current configuration value, modifiable by the user")
-    type = models.CharField(max_length=50, choices=DATA_TYPE_CHOICES, help_text="Data type acceptable for this configuration item")
+    type = models.CharField(max_length=50, choices=DataType.choices, help_text="Data type acceptable for this configuration item")
     default = models.CharField(max_length=255, blank=True, null=True, help_text="Default value if configuration value is empty or nullable")
     options = models.JSONField(default=dict, null=True, blank=True, help_text="Acceptable values for the configuration item (as a dictionary)")
     group = models.CharField(max_length=255, blank=True, null=True, help_text="Group name to organize related settings")
@@ -642,28 +617,28 @@ class BaseConfig(UUIDModel):
 
     def parse_value(self, value, data_type):
         """Parse the value based on the data type."""
-        if data_type == "number":
+        if data_type == DataType.INTEGER:
             return int(value)
-        if data_type == "decimal":
+        if data_type == DataType.DECIMAL:
             return Decimal(value)
-        elif data_type == "boolean":
+        elif data_type == DataType.BOOLEAN:
             return str(value).lower() in ["true", "1", "yes"]
-        elif data_type == "list":
+        elif data_type in [DataType.LIST, DataType.JSON]:
             try:
                 return json.loads(value)
             except json.JSONDecodeError:
                 return []
-        elif data_type == "date":
+        elif data_type == DataType.DATE:
             return datetime.strptime(value, "%Y-%m-%d").date()
-        elif data_type == "datetime":
+        elif data_type == DataType.DATETIME:
             return datetime.strptime(value, "%Y-%m-%d %H:%M:%S")
-        elif data_type == "time":
+        elif data_type == DataType.TIME:
             return datetime.strptime(value, "%H:%M:%S").time()
         return value
 
     def format_value(self, value, data_type):
         """Format the value to a string representation based on the data type."""
-        if data_type in ["date", "datetime", "time"]:
+        if data_type in [DataType.DATE, DataType.DATETIME, DataType.TIME]:
             return value.isoformat() if isinstance(value, (date, datetime, time)) else str(value)
         return str(value)
 
