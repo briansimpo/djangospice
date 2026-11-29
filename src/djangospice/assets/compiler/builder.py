@@ -5,11 +5,17 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from django.apps import apps
+
 from djangospice.assets.compiler.entrypoint import write_entrypoint
 from djangospice.assets.compiler.esbuild import run_esbuild
 from djangospice.assets.conf import get_build_root, get_setting
-from djangospice.assets.discovery.apps import discover_entrypoints
+from djangospice.assets.discovery.apps import (
+    discover_entrypoints,
+    discover_app_asset,
+)
 from djangospice.assets.exceptions import AssetBuildError
+from djangospice.package.helpers import is_djangospice_app
 
 
 def _sha256(path):
@@ -22,7 +28,6 @@ def _sha256(path):
     return digest.hexdigest()
 
 
-
 def _compile(
     sources,
     temp_dir,
@@ -31,6 +36,8 @@ def _compile(
     kind,
     minify,
     sourcemap,
+    format=None,
+    reexport=False,
 ):
     """Compile JavaScript or CSS entry points."""
 
@@ -41,6 +48,7 @@ def _compile(
         sources,
         temp_dir / f"{name}-entry.js",
         kind=kind,
+        reexport=reexport,
     )
 
     output = temp_dir / f"{name}.js"
@@ -51,6 +59,7 @@ def _compile(
         kind=kind,
         minify=minify,
         sourcemap=sourcemap,
+        format=format,
     )
 
     expected_output = (
@@ -67,12 +76,12 @@ def _compile(
     return expected_output
 
 
-def _publish(source, output_dir, prefix, extension):
+def _publish_hashed(source, output_dir, prefix, extension):
     """Publish an output using its content hash."""
 
     digest = _sha256(source)[:12]
 
-    filename = f"{prefix}.{digest}.{extension}"
+    filename = f"{prefix}_{digest}.{extension}"
     destination = output_dir / filename
 
     shutil.copy2(source, destination)
@@ -80,13 +89,24 @@ def _publish(source, output_dir, prefix, extension):
     return filename
 
 
-def _publish_sourcemap(source, output_dir, filename, extension):
+def _publish_fixed(source, output_dir, filename):
+    """Publish an output using a stable filename."""
+
+    destination = output_dir / filename
+    destination.parent.mkdir(parents=True, exist_ok=True)
+
+    shutil.copy2(source, destination)
+
+    return filename
+
+
+def _publish_sourcemap(source, output_dir, filename):
     """Publish a source map alongside its corresponding asset."""
 
     if not source.exists():
         return None
 
-    map_filename = f"{Path(filename).stem}.{extension}.map"
+    map_filename = f"{filename}.map"
 
     shutil.copy2(
         source,
@@ -96,8 +116,91 @@ def _publish_sourcemap(source, output_dir, filename, extension):
     return map_filename
 
 
+def _discover_app_sources():
+    """Discover public app.js module entry points."""
+
+    discovered = []
+
+    for app_config in apps.get_app_configs():
+        if not is_djangospice_app(app_config):
+            continue
+
+        source = discover_app_asset(app_config)
+
+        if source:
+            discovered.append((
+                app_config.label,
+                source,
+            ))
+
+    return discovered
+
+
+def _publish_build(
+    *,
+    js_output,
+    app_output,
+    css_output,
+    output_dir,
+    sourcemap,
+):
+    """Publish compiled assets after successful compilation."""
+
+    published = {
+        "js": None,
+        "app": None,
+        "css": None,
+    }
+
+    if js_output:
+        published["js"] = _publish_hashed(
+            js_output,
+            output_dir,
+            Path(get_setting("JS_OUTPUT_NAME")).stem.replace(".js", ""),
+            "js",
+        )
+
+        if sourcemap:
+            _publish_sourcemap(
+                Path(str(js_output) + ".map"),
+                output_dir,
+                published["js"],
+            )
+
+    if app_output:
+        published["app"] = _publish_fixed(
+            app_output,
+            output_dir,
+            get_setting("APP_OUTPUT_NAME"),
+        )
+
+        if sourcemap:
+            _publish_sourcemap(
+                Path(str(app_output) + ".map"),
+                output_dir,
+                published["app"],
+            )
+
+    if css_output:
+        published["css"] = _publish_hashed(
+            css_output,
+            output_dir,
+            Path(get_setting("CSS_OUTPUT_NAME")).stem,
+            "css",
+        )
+
+        if sourcemap:
+            _publish_sourcemap(
+                Path(str(css_output) + ".map"),
+                output_dir,
+                published["css"],
+            )
+
+    return published
+
+
 def build(*, development=False, production=False):
-    """Build unified JavaScript and CSS assets."""
+    """Build unified JavaScript, public ES module and CSS assets."""
 
     if development and production:
         raise AssetBuildError(
@@ -105,11 +208,18 @@ def build(*, development=False, production=False):
         )
 
     js_sources = discover_entrypoints(asset_type="js")
+    app_sources = _discover_app_sources()
     css_sources = discover_entrypoints(asset_type="css")
 
-    if not js_sources and not css_sources:
+    if not js_sources and not app_sources and not css_sources:
         raise AssetBuildError(
             "No Djangospice JavaScript or CSS entry points found."
+        )
+
+    if len(app_sources) > 1:
+        raise AssetBuildError(
+            "Multiple public app.js entry points were discovered. "
+            "Only one public application module can be published."
         )
 
     build_root = get_build_root()
@@ -125,96 +235,86 @@ def build(*, development=False, production=False):
         not production and bool(get_setting("SOURCEMAP"))
     )
 
-    js_filename = None
-    css_filename = None
-
     with tempfile.TemporaryDirectory(
         prefix="djangospice-assets-"
     ) as temporary_directory:
 
         temporary_directory = Path(temporary_directory)
 
-        js_temp = temporary_directory / "javascript"
-        css_temp = temporary_directory / "stylesheets"
-
         js_output = None
+        app_output = None
         css_output = None
 
-        # Compile JavaScript.
+        # Automatic IIFE bundle.
         if js_sources:
             js_output = _compile(
                 js_sources,
-                js_temp,
-                name="javascript",
+                temporary_directory / "javascript",
+                name="bundle",
                 kind="js",
                 minify=minify,
                 sourcemap=sourcemap,
+                format=get_setting("FORMAT"),
             )
-            
 
-        # Compile CSS.
+        # Public ES module.
+        if app_sources:
+            app_output = _compile(
+                app_sources,
+                temporary_directory / "application",
+                name="app",
+                kind="js",
+                minify=minify,
+                sourcemap=sourcemap,
+                format=get_setting("APP_FORMAT"),
+                reexport=True,
+            )
+
+        # Stylesheets.
         if css_sources:
             css_output = _compile(
                 css_sources,
-                css_temp,
+                temporary_directory / "stylesheets",
                 name="stylesheet",
                 kind="css",
                 minify=minify,
                 sourcemap=sourcemap,
             )
 
-        # Publish assets only after both compilations succeed.
-        if js_output:
-            js_filename = _publish(
-                js_output,
-                output_dir,
-                "djangospice",
-                "js",
-            )
+        # All compilations must succeed before publication.
+        published = _publish_build(
+            js_output=js_output,
+            app_output=app_output,
+            css_output=css_output,
+            output_dir=output_dir,
+            sourcemap=sourcemap,
+        )
 
-            if sourcemap:
-                _publish_sourcemap(
-                    Path(str(js_output) + ".map"),
-                    output_dir,
-                    js_filename,
-                    "js",
-                )
+    js_filename = published["js"]
+    app_filename = published["app"]
+    css_filename = published["css"]
 
-        if css_output:
-            css_filename = _publish(
-                css_output,
-                output_dir,
-                "djangospice",
-                "css",
-            )
-
-            if sourcemap:
-                _publish_sourcemap(
-                    Path(str(css_output) + ".map"),
-                    output_dir,
-                    css_filename,
-                    "css",
-                )
-
-    # Update manifest after successful compilation.
+    # Update manifest after successful compilation and publication.
     manifest_path = output_dir / "manifest.json"
 
     manifest = {
-        "version": 1,
+        "version": 2,
         "js": {
             "main": js_filename,
+            "app": app_filename,
         },
         "css": {
             "main": css_filename,
         },
-        "apps": sorted(
-            {
-                label
-                for label, _ in js_sources + css_sources
-            }
-        ),
+        "apps": sorted({
+            label
+            for label, _ in (
+                js_sources + app_sources + css_sources
+            )
+        }),
         "source_count": {
             "js": len(js_sources),
+            "app": len(app_sources),
             "css": len(css_sources),
         },
     }
@@ -230,6 +330,7 @@ def build(*, development=False, production=False):
 
     return {
         "js": js_filename,
+        "app": app_filename,
         "css": css_filename,
         "manifest": str(manifest_path),
         "apps": manifest["apps"],
@@ -240,7 +341,7 @@ def build(*, development=False, production=False):
 
 
 def clean():
-    """Remove generated Djangospice bundles and manifest."""
+    """Remove generated Djangospice assets and manifest."""
 
     output_dir = (
         get_build_root() / get_setting("OUTPUT_DIR")
@@ -251,12 +352,19 @@ def clean():
 
     removed = 0
 
+    prefixes = (
+        "bundle_",
+        "djangospice_",
+        "app.js",
+        "app.js.map",
+    )
+
     for path in output_dir.iterdir():
         if not path.is_file():
             continue
 
         if (
-            path.name.startswith("djangospice.")
+            path.name.startswith(prefixes)
             or path.name == "manifest.json"
         ):
             path.unlink()

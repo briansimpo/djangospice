@@ -1,7 +1,10 @@
+
 import tempfile
 import zipfile
-import click 
+import click
+
 from pathlib import Path
+
 from .plugins import plugin_installer
 from .plugins.generator import PluginGenerator, PluginConfig
 from .exceptions import WizardExit, WizardRestart
@@ -9,40 +12,86 @@ from .prompts import ask, choose
 from .validate import validate_email, validate_name, validate_version
 
 
-@click.group()
+@click.group("plugin")
 def plugin():
-    """Manages plugins."""
+    """
+    Manage Djangospice plugins.
+    """
 
 
-@click.command("createplugin")
+@plugin.command("create")
 @click.argument("name", required=False)
 @click.argument("path", required=False)
 @click.option("--official", is_flag=True, help="Mark this as an official plugin.")
-@click.option("--editable/--no-editable", default=None, help="Editable mode (default: ask).")
-def createplugin(name: str, path: str, official: bool, editable: bool):
-    while True:  # loop for restart
+@click.option(
+    "--editable/--no-editable",
+    default=None,
+    help="Editable mode (default: ask).",
+)
+def create(name, path, official, editable):
+    """
+    Create a new Djangospice plugin.
+    """
+    while True:
         try:
-            click.secho("djangospice Plugin Generator", fg="cyan", bold=True)
-            click.echo("Type 'exit' at any prompt to cancel or 'restart' to start over.\n")
+            click.secho(
+                "\nDjangospice Plugin Generator",
+                fg="cyan",
+                bold=True,
+            )
+            click.echo(
+                "Type 'exit' at any prompt to cancel "
+                "or 'restart' to start over.\n"
+            )
 
             if not name:
                 name = ask("1 Enter plugin name", validator=validate_name)
+
             if not path:
                 path = ask("2 Enter output path", default="packages")
+
             path = Path(path)
 
-            version = ask("3 Enter version", default="0.1.0", validator=validate_version)
-            author = ask("4 Enter author name", default="djangospice Team")
-            author_email = ask("5 Enter author email", default="dev@djangospice.com", validator=validate_email)
-            licenses = ["MIT", "Apache-2.0", "GPL-3.0", "BSD-3-Clause", "Proprietary", "Other"]
+            version = ask(
+                "3 Enter version",
+                default="0.1.0",
+                validator=validate_version,
+            )
+
+            author = ask(
+                "4 Enter author name",
+                default="djangospice Team",
+            )
+
+            author_email = ask(
+                "5 Enter author email",
+                default="dev@djangospice.com",
+                validator=validate_email,
+            )
+
+            licenses = [
+                "MIT",
+                "Apache-2.0",
+                "GPL-3.0",
+                "BSD-3-Clause",
+                "Proprietary",
+                "Other",
+            ]
+
             license_name = choose("6 Choose license", licenses, 1)
 
             if editable is None:
-                editable = click.confirm("7 Do you want the plugin in editable mode?", default=True)
-            if not official:
-                official = click.confirm("8 Is this an official plugin?", default=False)
+                editable = click.confirm(
+                    "7 Do you want the plugin in editable mode?",
+                    default=True,
+                )
 
-            # Collect metadata
+            if not official:
+                official = click.confirm(
+                    "8 Is this an official plugin?",
+                    default=False,
+                )
+
             config = PluginConfig(
                 name=name,
                 version=version,
@@ -54,106 +103,187 @@ def createplugin(name: str, path: str, official: bool, editable: bool):
                 output_dir=path,
             )
 
-            # Summary
             click.secho("\nPlugin Summary", fg="yellow", bold=True)
+
             for field, value in config.__dict__.items():
                 click.echo(f"   {field.capitalize()}: {value}")
 
-            if not click.confirm("\nConfirm and generate plugin?", default=True):
+            if not click.confirm(
+                "\nConfirm and generate plugin?",
+                default=True,
+            ):
                 click.secho("Plugin generation cancelled.", fg="red")
                 return
 
-            # Generate plugin
             stubs_dir = Path(__file__).parent / "stubs" / "plugin"
+
             generator = PluginGenerator(config, stubs_dir)
 
-            click.echo(f"Generating plugin '{config.name}' (v{config.version})...")
+            click.echo(
+                f"Generating plugin '{config.name}' "
+                f"(v{config.version})..."
+            )
 
             generator.generate()
 
-            click.secho("Plugin created successfully!", fg="green", bold=True)
+            click.secho(
+                "Plugin created successfully!",
+                fg="green",
+                bold=True,
+            )
             return
 
         except WizardRestart:
             click.secho("\nRestarting wizard...\n", fg="yellow")
-            name = path = None  # reset inputs
+            name = None
+            path = None
             continue
+
         except WizardExit:
             click.secho("Wizard cancelled. Goodbye!", fg="red")
             return
-        except Exception as e:
-            raise click.ClickException(f"An unexpected error occurred: {e}")
+
+        except Exception as exc:
+            raise click.ClickException(
+                f"An unexpected error occurred: {exc}"
+            )
 
 
 @plugin.command("install")
 @click.argument("source", required=True)
 @click.argument("name", required=False)
-def install(source, name=None):
+def install(source, name):
     """
-    Installs a plugin from a PyPI, Git, or a URL.
+    Install a plugin from PyPI, Git, or a URL.
     """
     try:
         plugin_installer.install(source, name)
-    except Exception as e:
-        raise click.ClickException(f"An unexpected error occurred during installation: {e}")
+    except Exception as exc:
+        raise click.ClickException(
+            f"Plugin installation failed: {exc}"
+        )
 
-    
+
 @plugin.command("remove")
 @click.argument("name", required=True)
 def remove(name):
     """
-    Removes an installed plugin and its entry from the lock file.
+    Remove an installed plugin.
     """
-    if plugin_installer.uninstall(name):
-        click.echo(f"Removed {name}")
+    try:
+        if plugin_installer.uninstall(name):
+            click.echo(f"Removed {name}")
+    except Exception as exc:
+        raise click.ClickException(
+            f"Plugin removal failed: {exc}"
+        )
 
 
 @plugin.command("upgrade")
 @click.argument("name", required=False)
-@click.option("--all", "all_", is_flag=True, help="Upgrade all pinned plugins.")
+@click.option(
+    "--all",
+    "all_",
+    is_flag=True,
+    help="Upgrade all pinned plugins.",
+)
 def upgrade(name, all_):
     """
-    Upgrades one or all pinned plugins.
+    Upgrade one or all installed plugins.
     """
-    if all_:
-        plugin_installer.upgrade_all()
-    elif name:
-        plugin_installer.upgrade(name)
-    else:
-        raise click.ClickException("Provide a plugin name or use --all to upgrade all.")
+    try:
+        if all_:
+            plugin_installer.upgrade_all()
+        elif name:
+            plugin_installer.upgrade(name)
+        else:
+            raise click.ClickException(
+                "Provide a plugin name or use --all."
+            )
+
+    except click.ClickException:
+        raise
+
+    except Exception as exc:
+        raise click.ClickException(
+            f"Plugin upgrade failed: {exc}"
+        )
 
 
 @plugin.command("publish")
-@click.argument("path", type=click.Path(exists=True))
+@click.argument("path", type=click.Path(exists=True, file_okay=False))
 def publish(path):
-    p = Path(path)
-    tmp = tempfile.mkdtemp()
-    zip_path = Path(tmp) / f"{p.name}.zip"
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for f in p.rglob("*"):
-            z.write(f, f.relative_to(p))
-    # placeholder: upload to marketplace
-    click.echo(f"Packaged plugin to {zip_path}. Upload step is a placeholder.")
+    """
+    Package a plugin for marketplace publishing.
+    """
+    plugin_path = Path(path)
+
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            zip_path = Path(tmp) / f"{plugin_path.name}.zip"
+
+            with zipfile.ZipFile(
+                zip_path,
+                "w",
+                zipfile.ZIP_DEFLATED,
+            ) as archive:
+
+                for file in plugin_path.rglob("*"):
+                    if file.is_file():
+                        archive.write(
+                            file,
+                            file.relative_to(plugin_path),
+                        )
+
+            click.echo(
+                f"Plugin packaged successfully: {zip_path}"
+            )
+
+            click.echo(
+                "Marketplace upload is not yet implemented."
+            )
+
+    except Exception as exc:
+        raise click.ClickException(
+            f"Plugin packaging failed: {exc}"
+        )
 
 
 @plugin.command("check")
 def check():
     """
-    Validate that environment matches plugins.lock.
+    Validate installed plugins against plugins.lock.
     """
+    try:
+        errors, warnings = plugin_installer.check_plugins()
 
-    errors, warnings = plugin_installer.check_plugins()
-   
-    if not errors and not warnings:
-        click.echo("djangospice Doctor: environment matches plugins.lock")
-    else:
+        if not errors and not warnings:
+            click.secho(
+                "Djangospice Doctor: environment matches plugins.lock",
+                fg="green",
+            )
+            return
+
         if errors:
-            click.echo("Errors:")
-            for e in errors:
-                click.echo("  " + e)
-        if warnings:
-            click.echo("Warnings:")
-            for w in warnings:
-                click.echo("  " + w)
-        raise click.ClickException("djangospice Doctor found issues")
+            click.secho("\nErrors:", fg="red", bold=True)
 
+            for error in errors:
+                click.echo(f"  - {error}")
+
+        if warnings:
+            click.secho("\nWarnings:", fg="yellow", bold=True)
+
+            for warning in warnings:
+                click.echo(f"  - {warning}")
+
+        raise click.ClickException(
+            "Djangospice Doctor found issues."
+        )
+
+    except click.ClickException:
+        raise
+
+    except Exception as exc:
+        raise click.ClickException(
+            f"Plugin validation failed: {exc}"
+        )

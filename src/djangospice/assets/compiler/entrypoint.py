@@ -9,7 +9,17 @@ def write_entrypoint(
     *,
     kind="js",
     hmr_client=None,
+    reexport=False,
 ):
+    """
+    Generate an esbuild entry point.
+
+    Normal entries are imported for their side effects.
+
+    Public application entries can be re-exported to preserve
+    their public ES module API.
+    """
+
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
 
@@ -27,12 +37,16 @@ def write_entrypoint(
         else:
             source = item
 
-        if source:
-            source = Path(source).resolve().as_posix()
+        if not source:
+            continue
 
-            lines.append(
-                f"import {json.dumps(source)};"
-            )
+        source = Path(source).resolve().as_posix()
+        source = json.dumps(source)
+
+        if reexport:
+            lines.append(f"export * from {source};")
+        else:
+            lines.append(f"import {source};")
 
     if hmr_client:
         lines.append(
@@ -45,7 +59,6 @@ def write_entrypoint(
     )
 
     return destination
-
 
 
 def write_hmr_client(
@@ -122,8 +135,6 @@ def write_hmr_client(
   }});
 
   socket.addEventListener("close", () => {{
-    // Allow the watch server to restart.
-    // Reconnection is handled without forcing a page reload.
     setTimeout(() => {{
       window.__DJANGOSPICE_HMR__ = false;
 

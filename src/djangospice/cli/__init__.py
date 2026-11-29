@@ -1,16 +1,17 @@
-import click # type: ignore
-from .plugin import createplugin
+import click
+
 from .plugin import plugin
-from .system import system
+from .group import DjangoGroup
 
-@click.group()
+
+@click.group(cls=DjangoGroup)
 def cli():
-    """djangospice CLI"""
-    pass
+    """
+    Djangospice command-line interface.
+    """
 
-cli.add_command(createplugin)
+# Register native commands.
 cli.add_command(plugin)
-cli.add_command(system)
 
 if __name__ == "__main__":
     cli()
