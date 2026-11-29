@@ -1,10 +1,10 @@
 import click
 
 from .plugin import plugin
-from .group import DjangoGroup
+from .django import Django
 
 
-@click.group(cls=DjangoGroup)
+@click.group(cls=Django)
 def cli():
     """
     Djangospice command-line interface.

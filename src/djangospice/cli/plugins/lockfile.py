@@ -1,79 +1,127 @@
+
 import json
 from pathlib import Path
+
 from .utils import compare_version, match_version
 from .metadata import PluginMetadata
 
 
 class LockFile:
-    """Manages the creation, loading, and saving of the plugins.lock file."""
-   
-    def __init__(self, lock_file_path: Path):
-        
-        self.lock_file = lock_file_path
-        self.lock_dir = lock_file_path.parent
-        self.ensure_lock()
+    """
+    Manages the creation, loading, and saving of plugins.lock.
 
-    def ensure_lock(self):
-        """Ensures the .djangospice directory and plugins.lock file exist."""
+    Construction is side-effect free. The lock file is created
+    only when data is explicitly written.
+    """
+
+    def __init__(self, lock_file_path: Path):
+        self.lock_file = Path(lock_file_path)
+        self.lock_dir = self.lock_file.parent
+
+    def initialize(self):
+        """Create the lock directory and lock file if necessary."""
         self.lock_dir.mkdir(parents=True, exist_ok=True)
+
         if not self.lock_file.exists():
-            self.lock_file.write_text(json.dumps({"plugins": {}}, indent=2), encoding="utf-8")
+            self.write({"plugins": {}})
 
     def read(self) -> dict:
-        """Loads the data from the plugins.lock file."""
+        """Load lock file data without creating filesystem artifacts."""
+        if not self.lock_file.exists():
+            return {"plugins": {}}
+
         try:
-            return json.loads(self.lock_file.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, IOError):
-            self.ensure_lock()
+            data = json.loads(
+                self.lock_file.read_text(encoding="utf-8")
+            )
+
+            if not isinstance(data, dict):
+                return {"plugins": {}}
+
+            data.setdefault("plugins", {})
+            return data
+
+        except (json.JSONDecodeError, OSError):
             return {"plugins": {}}
 
     def write(self, data: dict):
-        """Saves data to the plugins.lock file."""
-        self.lock_file.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        """Save lock file data."""
+        self.lock_dir.mkdir(parents=True, exist_ok=True)
 
-    def add_plugin(self, name:str, version:str, source, pin:str=None, force:bool=False ):
+        self.lock_file.write_text(
+            json.dumps(data, indent=2),
+            encoding="utf-8"
+        )
+
+    def add_plugin(
+        self,
+        name: str,
+        version: str,
+        source,
+        pin: str = None,
+        force: bool = False,
+    ):
         data = self.read()
+        plugins = data.setdefault("plugins", {})
 
-        plugin = self.get_plugin(name)
+        existing = plugins.get(name)
 
-        if plugin and not force:
-            plugin_version = plugin.get("version")
-            if plugin_version and compare_version(version, plugin_version) < 0:
+        if existing and not force:
+            existing_version = existing.get("version")
+
+            if (
+                existing_version
+                and compare_version(version, existing_version) < 0
+            ):
                 raise ValueError(
-                    f"Downgrade detected for {name}:{version} < {plugin_version}. "
-                    f"Use --force to override."
-
+                    f"Downgrade detected for {name}:{version} "
+                    f"< {existing_version}. Use --force to override."
                 )
-            pinned = plugin.get("pin")
-            if pinned and not match_version(version, pinned):
-                raise ValueError(f"Version {version} of {name} does not satisfy constraint {pinned}")
 
-        data["plugins"][name]={
+            existing_pin = existing.get("pin")
+
+            if existing_pin and not match_version(version, existing_pin):
+                raise ValueError(
+                    f"Version {version} of {name} "
+                    f"does not satisfy constraint {existing_pin}"
+                )
+
+        plugins[name] = {
             "version": version,
-            "source":source,
-            "pin": pin or pinned if plugin else None
+            "source": source,
+            "pin": pin if pin is not None else (
+                existing.get("pin") if existing else None
+            ),
         }
+
         self.write(data)
 
     def get_plugins(self) -> dict:
-        data = self.read()
-        return data.get("plugins")
-    
-    def get_plugin(self, name) -> dict:
-        plugins = self.get_plugins()
-        return plugins.get(name)
-    
-    def delete_plugin(self, name) -> bool:
+        """Return all locked plugins."""
+        return self.read().get("plugins", {})
+
+    def get_plugin(self, name: str) -> dict | None:
+        """Return a locked plugin by name."""
+        return self.get_plugins().get(name)
+
+    def delete_plugin(self, name: str) -> bool:
+        """Remove a plugin from the lock file."""
         data = self.read()
         plugins = data.get("plugins", {})
-        if name in plugins:
-            del plugins[name]
-            data["plugins"] = plugins
-            self.write(data)
-            return True
-        return False
+
+        if name not in plugins:
+            return False
+
+        del plugins[name]
+        self.write(data)
+
+        return True
 
     def get_locked(self) -> list[PluginMetadata]:
-        """Return a list of PluginMetadata objects for all locked plugins"""
+        """Return metadata objects for all locked plugins."""
         plugins = self.get_plugins()
-        return [PluginMetadata.from_dict(meta) for meta in plugins.values()]
+
+        return [
+            PluginMetadata.from_dict(meta)
+            for meta in plugins.values()
+        ]
