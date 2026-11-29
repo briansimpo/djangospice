@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 from djangospice.core.serializable import Serializable
 from djangospice.core.resolver import get_app_label
 
-from .shotcuts import dispatch_job, report_job
+from .shortcuts import dispatch_job, report_job
 from .handle import JobHandle
 from .enums import JobStatus
 

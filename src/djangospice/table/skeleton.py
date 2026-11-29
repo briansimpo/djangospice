@@ -1,8 +1,10 @@
 from djangospice.html.skeleton import Skeleton
+from djangospice.utils import get_template_name
+from .apps import namespace
 
 
 class TableSkeleton(Skeleton):
-    template_name = "table/skeleton.html"
+    template_name = get_template_name("skeleton.html")
 
     def __init__(self, rows=5, columns=5, **kwargs):
         self.rows = rows

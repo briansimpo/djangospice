@@ -2,7 +2,7 @@ from .config import AppConfig
 from .permission import Permission
 from .dependency import Dependency
 from .metadata import Metadata
-from .shotcuts import packages
+from .shortcuts import packages
 
 
 __all__ = [

@@ -1,10 +1,12 @@
 
 from djangospice.html.component import Component
+from djangospice.utils import get_template_name
 from .widget import Widget
+from .apps import namespace
 
 
 class WidgetPlaceholder(Component):
-    template_name = "widget/placeholder.html"
+    template_name = get_template_name("placeholder.html", namespace)
 
     def __init__(self, widget: Widget, skeleton=None):
         self.widget = widget
