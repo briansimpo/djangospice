@@ -1,13 +1,15 @@
 from .event import Event
-from .dispatcher import EventDispatcher
+from .bus import EventBus
 from .listener import EventListener
+from .subscriber import EventSubscriber
 from .decorators import listen, subscribe
 from .shortcuts import event
 
 __all__ = [
     "Event",
-    "EventDispatcher",
+    "EventBus",
     "EventListener",
+    "EventSubscriber",
     "listen",
     "subscribe",
     "event",

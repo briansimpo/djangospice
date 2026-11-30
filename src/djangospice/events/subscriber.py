@@ -1,11 +1,10 @@
-import abc
+from abc import ABC, abstractmethod
 
 
-class EventSubscriber(abc.ABC):
-    """
-    Groups multiple listeners under a single domain class.
-    """
-    @abc.abstractmethod
+class EventSubscriber(ABC):
+    """Groups multiple event listeners under one subscriber."""
+
+    @abstractmethod
     def subscribe(self) -> None:
-        """Registers listener bindings to the provided registry."""
-        pass
+        """Register event-to-listener bindings."""
+        raise NotImplementedError

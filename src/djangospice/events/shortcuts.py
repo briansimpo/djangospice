@@ -1,5 +1,5 @@
 
-from djangospice.events.dispatcher import EventDispatcher
+from djangospice.events.bus import EventBus
 
-event = EventDispatcher()
+event = EventBus()
 

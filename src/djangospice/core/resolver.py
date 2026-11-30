@@ -18,6 +18,20 @@ def resolve_class(class_path: str) -> type:
     return getattr(module, class_name)
 
 
+def get_instance_path(instance):
+    return (
+        f"{type(instance).__module__}."
+        f"{type(instance).__qualname__}"
+    )
+
+
+def get_class_path(klass: type):
+    return (
+        f"{klass.__module__}."
+        f"{klass.__qualname__}"
+    )
+
+
 def get_app_label(module_path: str) -> str:
     """
     Safely resolves the Django app label from a module path.
