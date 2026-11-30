@@ -20,9 +20,7 @@ def execute_job(self, job_path: str, payload: dict[str, Any]) -> None:
             payload=payload,
         )
         
-        result = execution.execute(task=self)
-
-        return result.to_dict()
+        execution.execute(task=self)
 
     except Exception:
         logger.exception("[%s] Failed to reconstruct job execution context.", task_id)
