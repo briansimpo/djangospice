@@ -69,7 +69,7 @@ export class Application {
      * --------------------------------------------------------- */
 
     async start() {
-        if (this.state === "running") {
+        if (this.state === "progress") {
             return this;
         }
 
@@ -106,7 +106,7 @@ export class Application {
             }
 
             this.started = true;
-            this.state = "running";
+            this.state = "progress";
 
             this.events.emit("application:ready", {
                 application: this,
@@ -262,7 +262,7 @@ export class Application {
     async stop() {
         if (this.state === "stopped") return;
 
-        if (this.state !== "running") {
+        if (this.state !== "progress") {
             throw new Error(
                 `${this.options.name}: Cannot stop application from state "${this.state}".`
             );
@@ -334,15 +334,15 @@ export class Application {
      * --------------------------------------------------------- */
 
     assertRunning() {
-        if (this.state !== "running") {
+        if (this.state !== "progress") {
             throw new Error(
-                `${this.options.name}: Application is not running.`
+                `${this.options.name}: Application is not progress.`
             );
         }
     }
 
     get isRunning() {
-        return this.state === "running";
+        return this.state === "progress";
     }
 
     get isDestroyed() {

@@ -1,28 +1,57 @@
-from __future__ import annotations
+from django.db import transaction
 
-import uuid
+from djangospice.core.resolvers import get_instance_path
 
+from .idempotency import idempotency_hash
 from .celery import CeleryAdapter
 from .enums import JobStatus
 from .handle import JobHandle
+from .options import DispatchOptions
 from .queueable import Queueable
+from .persistence import JobPersistence
 
 
 class JobDispatcher:
-    """
-    Domain orchestrator responsible for queue selection, ID assignment, 
-    and transaction isolation boundaries.
-    """
 
     @classmethod
-    def dispatch(cls, job: Queueable) -> JobHandle:
+    def dispatch(cls, job: Queueable, options: DispatchOptions | None = None) -> JobHandle:
 
-        job_id = str(uuid.uuid4())
-        job._id = job_id
-        job.status = JobStatus.QUEUED
-       
-        celery = CeleryAdapter()
-        celery.dispatch(job)
-        
+        if not isinstance(job, Queueable):
+            raise TypeError("Only Queueable instances can be dispatched.")
+
+        options = options or DispatchOptions()
+
+        job_id = str(job.id)
+
+        job_path = get_instance_path(job)
+        payload = job.to_dict()
+
+        fingerprint = idempotency_hash(job_path, payload)
+
+        with transaction.atomic():
+
+            _, is_new = JobPersistence.get_or_create(
+                job_id=job_id,
+                job_name=job.name,
+                job_path=job_path, 
+                fingerprint=fingerprint, 
+                status=JobStatus.PENDING,
+                scope=job.scope,
+                key=job.key,
+            )
+
+            if not is_new:
+                return JobHandle(job_id=job_id)
+
+            job.status = JobStatus.PENDING
+
+            payload = job.to_dict()
+
+            CeleryAdapter().dispatch(
+                job=job,
+                job_path=job_path,
+                payload=payload,
+                options=options,
+            )
+
         return JobHandle(job_id=job_id)
-

@@ -1,7 +1,7 @@
-
 import logging
-from typing import Any
+import random
 
+from typing import Any
 from celery.exceptions import Retry
 
 from .queueable import Queueable
@@ -26,8 +26,12 @@ class JobWorker:
 
     def execute(self, job: Queueable) -> JobResult:
         # Establish execution identifier.
-        job._id = self.task.request.id
-
+        job._id = (
+            self.task.request.id
+            if self.task
+            else (job.id or "sync-execution")
+        )
+        
         reporter = JobReporter(self.task)
         token = active_reporter.set(reporter)
 
@@ -53,7 +57,7 @@ class JobWorker:
                 retries = self.task.request.retries
                 countdown = self._get_countdown(job, retries)
 
-                job.status = JobStatus.RETRYING.value
+                job.status = JobStatus.RETRY.value
 
                 logger.warning(
                     "Job %s [%s] failed. "
@@ -65,7 +69,7 @@ class JobWorker:
                     countdown,
                 )
 
-                reporter.retrying(
+                reporter.retry(
                     job,
                     exception=exc,
                     countdown=countdown,
@@ -102,7 +106,18 @@ class JobWorker:
 
     @staticmethod
     def _get_countdown(job: Queueable, retries: int) -> int:
+
         if job.retry_backoff <= 0:
             return 0
 
-        return job.retry_backoff * (2 ** retries)
+        base = job.retry_backoff * (2 ** retries)
+
+        maximum = max(0, job.retry_backoff)
+        delay = min(base, maximum)
+
+        jitter = max(0.0, min(job.retry_jitter, 1.0))
+
+        if jitter:
+            delay *= random.uniform(1.0 - jitter, 1.0 + jitter)
+
+        return max(0, round(delay))

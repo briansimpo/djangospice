@@ -33,7 +33,7 @@ class DeliveryStatus(models.TextChoices):
     DELIVERED = "DELIVERED", "Delivered"
     READ = "READ", "Read"
     FAILED = "FAILED", "Failed"
-    RETRYING = "RETRYING", "Retrying"
+    RETRY = "RETRY", "Retrying"
     CANCELLED = "CANCELLED", "Cancelled"
     
     

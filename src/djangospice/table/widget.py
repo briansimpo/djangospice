@@ -12,7 +12,7 @@ from djangospice.exec.decorators import get
 from djangospice.utils import get_template_name
 from djangospice.widget.widget import Widget
 
-from djangospice.queues import Queue
+from djangospice.queues.queue import Queue
 
 from .builders import TableExportConfig, TableExportFilter
 from .composers import TableComposer, FilterComposer, SearchComposer

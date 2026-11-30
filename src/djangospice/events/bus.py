@@ -1,12 +1,10 @@
-# djangospice/events/bus.py
-
 from __future__ import annotations
 
 import logging
 from typing import Any
 
 from djangospice.core.resolvers import get_instance_path, get_class_path
-from djangospice.queues import Queue
+from djangospice.queues.queue import Queue
 
 from .event import Event
 from .jobs import ExecuteEventListener

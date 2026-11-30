@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 from celery.result import AsyncResult
 from djangospice.core.serializer import deserialize
-
+from .persistence import JobPersistence
 from .enums import JobStatus
 from .result import JobResult
 
@@ -33,38 +33,53 @@ class JobHandle:
 
     @property
     def status(self) -> JobStatus:
-        """
-        Retrieves the current state of the job from the backend,
-        mapping Celery states to our localized JobStatus.
-        """
+        record = JobPersistence.find(pk=self.id)
+
+        if record:
+            return JobStatus(record.status)
+
         celery_state = self._result.state
-        
-        # Celery internal states mapping to unified JobStatus
+
         mapping = {
-            "PENDING": JobStatus.QUEUED,
+            "PENDING": JobStatus.PENDING,
+            "RECEIVED": JobStatus.STARTED,
             "STARTED": JobStatus.STARTED,
-            "PROGRESS": JobStatus.RUNNING,
+            "PROGRESS": JobStatus.PROGRESS,
+            "RETRY": JobStatus.RETRY,
             "SUCCESS": JobStatus.SUCCESS,
             "FAILURE": JobStatus.FAILURE,
-            "RETRYING": JobStatus.RETRYING,
-            "REVOKED": JobStatus.FAILURE,
+            "REVOKED": JobStatus.CANCELLED,
         }
-        return mapping.get(celery_state, JobStatus.QUEUED)
+
+        return mapping.get(celery_state, JobStatus.PENDING)
 
     @property
-    def is_queued(self) -> bool:
+    def is_pending(self) -> bool:
         """Returns True if the job is waiting in the queue to be picked up."""
-        return self.status == JobStatus.QUEUED
+        return self.status == JobStatus.PENDING
 
     @property
     def is_running(self) -> bool:
         """Returns True if the job is currently processing or reporting progress."""
-        return self.status in (JobStatus.STARTED, JobStatus.RUNNING)
+        return self.status in (JobStatus.STARTED, JobStatus.PROGRESS)
 
     @property
     def is_done(self) -> bool:
-        """Returns True if the job has finished running (regardless of success or failure)."""
-        return self.status in (JobStatus.SUCCESS, JobStatus.FAILURE)
+        """Returns True if the job has finished progress (regardless of success or failure)."""
+        return self.status in (
+            JobStatus.SUCCESS,
+            JobStatus.FAILURE,
+            JobStatus.CANCELLED,
+            JobStatus.DISPATCH_FAILED,
+        )
+
+    @property
+    def is_cancelled(self) -> bool:
+        return self.status == JobStatus.CANCELLED
+
+    @property
+    def is_cancelling(self) -> bool:
+        return self.status == JobStatus.CANCELLING
 
     @property
     def is_successful(self) -> bool:
@@ -79,15 +94,15 @@ class JobHandle:
     @property
     def is_retrying(self) -> bool:
         """Returns True if the job failed but is scheduled to retry."""
-        return self.status == JobStatus.RETRYING
+        return self.status == JobStatus.RETRY
 
     @property
-    def progress_info(self) -> dict[str, Any] | None:
+    def running_info(self) -> dict[str, Any] | None:
         """
         Safely extracts custom progress metadata if the job is actively executing.
         Returns None if no progress is currently reported.
         """
-        if self.status == JobStatus.RUNNING:
+        if self.status == JobStatus.PROGRESS:
             info = self._result.info
             if isinstance(info, dict):
                 return info
@@ -101,32 +116,37 @@ class JobHandle:
         """
         if not self.is_successful:
             return None
-        return self._deserialize_payload(self._result.result)
+        return self._resolve(self._result.result)
 
     @property
     def traceback(self) -> str | None:
         """
         Retrieves the exception traceback string if the job failed.
-        Returns None if the job succeeded or is still running.
+        Returns None if the job succeeded or is still progress.
         """
         if self.is_failed:
             return self._result.traceback
         return None
 
-    def abort(self, terminate: bool = True, signal: str = "SIGTERM") -> None:
+    def abort(self, terminate: bool = False, signal: str = "SIGTERM") -> None:
         """
-        Cancels the job execution. If already running, forcefully terminates the worker thread/process.
+        Cancels the job execution. If already progress, forcefully terminates the worker thread/process.
         """
-        self._result.revoke(terminate=terminate, signal=signal)
+        JobPersistence.cancelling(execution_id=self.id)
+        
+        self._result.revoke(
+            terminate=terminate,
+            signal=signal,
+        )
 
     def wait(self, timeout: float | None = None, propagate: bool = True) -> Any:
         """
         Blocks synchronously until the job completes, returning the normalized result value.
         """
         raw_result = self._result.get(timeout=timeout, propagate=propagate)
-        return self._deserialize_payload(raw_result)
+        return self._resolve(raw_result)
 
-    def _deserialize_payload(self, raw_result: Any) -> Any:
+    def _resolve(self, raw_result: Any) -> Any:
         """Helper to unpack job result containers."""
         if isinstance(raw_result, dict) and raw_result.get("__type__") == "dataclass":
             deserialized = deserialize(raw_result)

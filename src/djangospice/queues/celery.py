@@ -1,25 +1,65 @@
-# djangospice/jobs/celery.py
+from __future__ import annotations
 
-from functools import partial
+import logging
 
 from django.db import transaction
+
 from djangospice.core.resolvers import get_instance_path
 
+from .persistence import JobPersistence
+from .options import DispatchOptions
 from .queueable import Queueable
 from .tasks import execute_job
+
+logger = logging.getLogger(__name__)
 
 
 class CeleryAdapter:
 
-    def dispatch(self, job: Queueable) -> None:
+    def dispatch(self, job: Queueable, job_path: str | None = None, payload: dict | None = None, options: DispatchOptions | None = None) -> None:
 
-        job_path = get_instance_path(job)
-        payload = job.to_dict()
+        if not job.id:
+            raise ValueError("Job must have an ID before dispatch.")
 
-        transaction.on_commit(
-            partial(
-                execute_job.apply_async,
-                args=(job_path, payload),
-                task_id=job.id,
-            )
-        )
+        job_path = job_path or get_instance_path(job)
+        payload = payload if payload is not None else job.to_dict()
+        options = options or DispatchOptions()
+
+        task_options = {
+            "task_id": job.id,
+        }
+
+        if options.queue is not None:
+            task_options["queue"] = options.queue
+
+        if options.priority is not None:
+            task_options["priority"] = options.priority
+
+        if options.countdown is not None:
+            task_options["countdown"] = options.countdown
+
+        if options.eta is not None:
+            task_options["eta"] = options.eta
+
+        if options.expires is not None:
+            task_options["expires"] = options.expires
+
+        if job.soft_time_limit is not None:
+            task_options["soft_time_limit"] = job.soft_time_limit
+
+        if job.time_limit is not None:
+            task_options["time_limit"] = job.time_limit
+
+        def publish() -> None:
+            try:
+                execute_job.apply_async(
+                    args=(job_path, payload),
+                    **task_options,
+                )
+
+            except Exception as exc:
+                JobPersistence.dispatch_failed(job.id, exc)
+                logger.exception("Failed to dispatch job %s.", job.id)
+                raise
+
+        transaction.on_commit(publish)
