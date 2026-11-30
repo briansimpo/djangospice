@@ -4,7 +4,7 @@ import logging
 from typing import Any
 
 from djangospice.core.resolvers import get_instance_path, get_class_path
-from djangospice.queues.queue import Queue
+from djangospice.queues import Queue
 
 from .event import Event
 from .jobs import ExecuteEventListener

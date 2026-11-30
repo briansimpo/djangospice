@@ -1,11 +1,11 @@
-from __future__ import annotations
+import uuid
 
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
-import uuid
+
+from django.apps import apps
 
 from djangospice.core.serializable import Serializable
-from djangospice.core.resolvers import get_app_label
 
 from .enums import JobStatus
 
@@ -15,7 +15,7 @@ class Queueable(Serializable):
     """Base executable execution unit."""
 
     _id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    
+    name: ClassVar[str | None] = None
     retry_on: ClassVar[tuple[type[Exception], ...]] = (Exception,)
     max_retries: ClassVar[int] = 3
     retry_backoff: ClassVar[int] = 60
@@ -28,16 +28,36 @@ class Queueable(Serializable):
     status: str = JobStatus.PENDING
     current: int = 0
     total: int = 0
-   
 
-    def __init_subclass__(cls, **kwargs) -> None:
+    def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
+
+    @classmethod
+    def get_name(cls) -> str:
+        """
+        Return the canonical queueable name.
+
+        Explicit names take precedence over automatic resolution.
+        """
+
         explicit_name = cls.__dict__.get("name")
-        if not explicit_name:
-            app_label = get_app_label(cls.__module__)
-            cls.name = f"{app_label}.{cls.__name__}"
+
+        if explicit_name:
+            return explicit_name
+
+        app_config = apps.get_containing_app_config(cls.__module__)
+
+        if app_config is not None:
+            app_label = app_config.label
         else:
-            cls.name = explicit_name
+            # Fallback for modules outside registered Django apps.
+            app_label = cls.__module__.split(".", 1)[0]
+
+        return f"{app_label}.{cls.__name__}"
+
+    @property
+    def alias(self) -> str:
+        return self.__class__.get_name()
 
     @property
     def id(self) -> str | None:
@@ -58,12 +78,6 @@ class Queueable(Serializable):
     def handle(self) -> Any:
         raise NotImplementedError("Jobs must implement their own handle() method.")
 
-    def on_failure(self, exception: Exception) -> None:
-        """Called after the job exhausts its retry policy."""
-
-    def on_cancel(self) -> None:
-        """Called when cooperative cancellation is detected."""
-
     def to_status(self) -> dict[str, Any]:
         return {
             "id": self.id,
@@ -74,7 +88,6 @@ class Queueable(Serializable):
             "percent": self.percent,
         }
 
-    
     def check_cancelled(self) -> None:
         """Raise JobCancelled when cancellation has been requested."""
         
@@ -86,8 +99,8 @@ class Queueable(Serializable):
         if not job_id:
             return
 
-        cancelled = JobPersistence.cancelled(execution_id=job_id)
+        is_cancelled = JobPersistence.is_cancelled(execution_id=job_id)
 
-        if cancelled:
+        if is_cancelled:
             raise JobCancelled(f"Job {job_id} has been cancelled.")
 

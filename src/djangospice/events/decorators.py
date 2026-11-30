@@ -11,7 +11,7 @@ def listen(event: Union[str, Type[Event]]):
 
     def decorator(listener_cls: Type[EventListener]):
 
-        EventBus.register(event, listener_cls)
+        EventBus.listen(event, listener_cls)
 
         return listener_cls
 

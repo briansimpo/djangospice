@@ -32,7 +32,7 @@ class JobDispatcher:
 
             _, is_new = JobPersistence.get_or_create(
                 job_id=job_id,
-                job_name=job.name,
+                job_name=job.alias,
                 job_path=job_path, 
                 fingerprint=fingerprint, 
                 status=JobStatus.PENDING,

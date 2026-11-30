@@ -9,7 +9,7 @@ from djangospice.core.resolvers import get_instance_path
 from .persistence import JobPersistence
 from .options import DispatchOptions
 from .queueable import Queueable
-from .tasks import execute_job
+from .tasks import execute
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ class CeleryAdapter:
 
         def publish() -> None:
             try:
-                execute_job.apply_async(
+                execute.apply_async(
                     args=(job_path, payload),
                     **task_options,
                 )

@@ -22,13 +22,12 @@ class JobPersistence:
     """
 
     TERMINAL_STATUSES = {
-        JobStatus.PENDING,
         JobStatus.SUCCESS,
         JobStatus.FAILURE,
         JobStatus.CANCELLED,
         JobStatus.DISPATCH_FAILED,
     }
-
+    
     TRANSITIONS = {
         JobStatus.PENDING: {
             JobStatus.STARTED,
@@ -36,6 +35,7 @@ class JobPersistence:
             JobStatus.CANCELLED,
             JobStatus.DISPATCH_FAILED,
         },
+
         JobStatus.STARTED: {
             JobStatus.PROGRESS,
             JobStatus.RETRY,
@@ -44,6 +44,7 @@ class JobPersistence:
             JobStatus.CANCELLING,
             JobStatus.CANCELLED,
         },
+
         JobStatus.PROGRESS: {
             JobStatus.RETRY,
             JobStatus.SUCCESS,
@@ -51,16 +52,21 @@ class JobPersistence:
             JobStatus.CANCELLING,
             JobStatus.CANCELLED,
         },
+
         JobStatus.RETRY: {
+            JobStatus.STARTED,
             JobStatus.PENDING,
             JobStatus.CANCELLING,
             JobStatus.CANCELLED,
+            JobStatus.FAILURE,
         },
+
         JobStatus.CANCELLING: {
             JobStatus.CANCELLED,
             JobStatus.FAILURE,
         },
     }
+
 
     @classmethod
     def create(cls, **data: Any):
@@ -160,41 +166,54 @@ class JobPersistence:
 
             return execution
 
+    
     @classmethod
     def transition(cls, execution_id: Any, status: str, **data: Any):
         from .models import JobExecution
+
         with transaction.atomic():
             execution = JobExecution.objects.select_for_update().get(
                 pk=execution_id
             )
 
-            if execution.status == status:
+            current_status = JobStatus(execution.status)
+            target_status = JobStatus(status)
+
+            if current_status == target_status:
                 return execution
 
-            allowed = cls.TRANSITIONS.get(execution.status, set())
-
-            if status not in allowed:
+            if current_status in cls.TERMINAL_STATUSES:
                 raise ValueError(
-                    f"Invalid job transition: "
-                    f"{execution.status} -> {status}"
+                    f"Cannot transition terminal job "
+                    f"from {current_status} to {target_status}"
                 )
 
-            execution.status = status
+            allowed = cls.TRANSITIONS.get(current_status, set())
+
+            if target_status not in allowed:
+                raise ValueError(
+                    f"Invalid job transition: "
+                    f"{current_status} -> {target_status}"
+                )
+
+            now = timezone.now()
+
+            execution.status = target_status
 
             for field, value in data.items():
                 setattr(execution, field, value)
 
-            now = timezone.now()
-
-            if status == JobStatus.STARTED:
+            if target_status == JobStatus.STARTED:
                 execution.started_at = now
+                execution.finished_at = None
 
-            if status in cls.TERMINAL_STATUSES:
+            elif target_status in cls.TERMINAL_STATUSES:
                 execution.finished_at = now
 
             execution.save()
 
             return execution
+
 
     @classmethod
     def start(cls, execution_id: Any):
@@ -298,7 +317,7 @@ class JobPersistence:
         )
 
     @classmethod
-    def cancelled(cls, *, execution_id: str) -> bool:
+    def is_cancelled(cls, *, execution_id: str) -> bool:
         """Check whether cancellation has been requested for an execution."""
 
         execution = cls.find(pk=execution_id)

@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 @shared_task(bind=True, base=TrackableTask)
-def execute_job(self, job_path: str, payload: dict[str, Any]) -> None:
+def execute(self, job_path: str, payload: dict[str, Any]) -> None:
 
     task_id = self.request.id
 
