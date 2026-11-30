@@ -3,8 +3,6 @@ from typing import Any
 
 from celery import shared_task
 
-from djangospice.core.serializer import serialize
-
 from .execution import Execution
 from .trackable import TrackableTask
 
@@ -24,7 +22,7 @@ def execute_job(self, job_path: str, payload: dict[str, Any]) -> None:
         
         result = execution.execute(task=self)
 
-        return serialize(result)
+        return result.to_dict()
 
     except Exception:
         logger.exception("[%s] Failed to reconstruct job execution context.", task_id)
