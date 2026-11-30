@@ -17,7 +17,7 @@ from djangospice.queues.queue import Queue
 from .builders import TableExportConfig, TableExportFilter
 from .composers import TableComposer, FilterComposer, SearchComposer
 from .fields import TableField
-from .jobs import TableExportJob
+from .jobs import ExportJob
 from .skeleton import TableSkeleton
 from .apps import namespace
 
@@ -382,7 +382,7 @@ class TableWidget(Widget):
 
         config = self.get_export_config()
 
-        job = TableExportJob.create(
+        job = ExportJob(
             model_class=config["model_class"],
             table_class=config["table_class"],
             table_config=config["table_config"],

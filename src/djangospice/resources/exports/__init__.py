@@ -1,6 +1,6 @@
-from .job import ResourceExportJob
+from .job import ExportJob
 
 
 __all__ = [
-    "ResourceExportJob"
+    "ExportJob"
 ]

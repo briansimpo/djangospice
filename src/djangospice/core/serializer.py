@@ -65,6 +65,50 @@ def serialize_dataclass(value: Any) -> dict[str, Any]:
     }
 
 
+def serialize_serializable_object(value: Any) -> dict[str, Any]:
+    """
+    Serialize an explicitly opted-in object while preserving
+    its class identity.
+
+    The object must implement:
+        - to_dict()
+        - from_dict()
+    """
+    cls = type(value)
+
+    if not callable(getattr(value, "to_dict", None)):
+        raise TypeError(
+            f"{cls.__name__} must implement to_dict()."
+        )
+
+    if not callable(getattr(cls, "from_dict", None)):
+        raise TypeError(
+            f"{cls.__name__} must implement from_dict()."
+        )
+
+    class_path = get_class_path(cls)
+
+    if "<locals>" in class_path:
+        raise TypeError(
+            f"{class_path} is a local class and cannot be "
+            "reconstructed reliably. Define it at module level."
+        )
+
+    data = value.to_dict()
+
+    if not isinstance(data, Mapping):
+        raise TypeError(
+            f"{cls.__name__}.to_dict() must return a mapping."
+        )
+
+    return {
+        "__type__": "serializable_object",
+        "class_path": class_path,
+        "data": serialize(data),
+    }
+
+
+
 # ============================================================
 # Serialization
 # ============================================================
@@ -206,8 +250,14 @@ def serialize(value: Any) -> Any:
     if isinstance(value, BaseSerializer):
         return serialize(value.data)
 
-    # 8. Dataclasses / DTOs
-    # Must come before to_dict() to preserve their class identity.
+    # 8. Explicitly serializable objects
+    #
+    # This must precede dataclass detection because a class
+    # may inherit Serializable and also be a dataclass.
+    if getattr(type(value), "__djangospice_serializable__", False):
+        return serialize_serializable_object(value)
+
+    # Preserve backward compatibility for ordinary dataclasses.
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return serialize_dataclass(value)
 
@@ -229,31 +279,6 @@ def serialize(value: Any) -> Any:
 
     if isinstance(value, Mapping):
         return serialize_mapping(value)
-
-    # 10. Explicitly serializable custom objects
-    #
-    # Opt-in by defining:
-    # __djangospice_serializable__ = True
-    #
-    # The class must implement to_dict() and from_dict().
-    if getattr(type(value), "__djangospice_serializable__", False):
-
-        if not callable(getattr(value, "to_dict", None)):
-            raise TypeError(
-                f"{type(value).__name__} must implement to_dict()."
-            )
-
-        return {
-            "__type__": "serializable_object",
-            "class_path": get_class_path(type(value)),
-            "data": serialize(value.to_dict()),
-        }
-
-    # 11. Unsupported objects
-    raise TypeError(
-        f"Object of type {type(value).__name__} is not serializable. "
-        "Use a supported DTO or explicitly implement the serialization protocol."
-    )
 
 
 # ============================================================
@@ -385,14 +410,58 @@ def construct_dataclass(cls: type, data: dict[str, Any]) -> Any:
 
 
 def deserialize_serializable_object(value: dict[str, Any]) -> Any:
-    cls = resolve_class(value["class_path"])
+    """
+    Reconstruct an explicitly serializable object.
+
+    The resolved class must explicitly opt into the
+    Djangospice serialization protocol.
+    """
+    class_path = value.get("class_path")
+    raw_data = value.get("data", {})
+
+    if not class_path:
+        raise ValueError(
+            "Serializable object is missing class_path."
+        )
+
+    if not isinstance(raw_data, dict):
+        raise TypeError(
+            "Serializable object data must be a dictionary."
+        )
+
+    cls = resolve_class(class_path)
+
+    if not isinstance(cls, type):
+        raise TypeError(
+            f"Resolved object {class_path} is not a class."
+        )
 
     if not getattr(cls, "__djangospice_serializable__", False):
         raise TypeError(
             f"{cls.__name__} is not an approved serializable class."
         )
 
-    return cls.from_dict(value["data"])
+    from_dict = getattr(cls, "from_dict", None)
+
+    if not callable(from_dict):
+        raise TypeError(
+            f"{cls.__name__} must implement from_dict()."
+        )
+
+    # Decode nested UUIDs, dates, enums, collections,
+    # model references and other supported values.
+    data = deserialize(raw_data)
+
+    instance = from_dict(data)
+
+    if not isinstance(instance, cls):
+        raise TypeError(
+            f"{cls.__name__}.from_dict() returned "
+            f"{type(instance).__name__}, expected {cls.__name__}."
+        )
+
+    return instance
+
 
 
 def deserialize_enum(value: dict[str, Any]) -> Any:

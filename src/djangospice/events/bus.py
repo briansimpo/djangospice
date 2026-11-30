@@ -82,8 +82,8 @@ class EventBus:
                     job = ExecuteEventListener(
                         listener_path=listener_path,
                         event_name=event_name,
-                        args=list(args),
-                        kwargs=kwargs,
+                        event_args=list(args),
+                        event_kwargs=kwargs,
                     )
 
                 results.append(Queue.push(job))

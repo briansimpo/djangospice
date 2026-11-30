@@ -1,10 +1,10 @@
+
 from __future__ import annotations
 
 import logging
-import django_tables2 as tables
+from typing import Any, ClassVar
 
-from dataclasses import dataclass, field
-from typing import Any, ClassVar, Type
+import django_tables2 as tables
 
 from django.db import models
 
@@ -17,41 +17,102 @@ from .exporter import TableExporter
 logger = logging.getLogger(__name__)
 
 
-@dataclass(kw_only=True)
-class TableExportJob(Queueable, Reportable):
+class ExportJob(Queueable, Reportable):
+    """
+    Background job for exporting Django tables.
+
+    Supports CSV and XLSX exports with configurable table classes,
+    filters, table configuration and export options.
+    """
 
     SUPPORTED_FORMATS: ClassVar[tuple[str, ...]] = (
         "csv",
         "xlsx",
     )
 
-    model_class_path: str
-    export_format: str
-
-    table_class_path: str | None = None
-
-    filters: dict[str, Any] = field(default_factory=dict)
-    table_config: dict[str, Any] = field(default_factory=dict)
-    table_kwargs: dict[str, Any] = field(default_factory=dict)
-
-    rename_file: bool = True
-    directory: str = "exports"
-    filename: str | None = None
-
-    @classmethod
-    def create(
-        cls,
+    def __init__(
+        self,
         *,
-        model_class: Type[models.Model],
-        export_format: str = "xlsx",
-        table_class: Type[tables.Table] | None = None,
-        filters: dict[str, Any] | None = None,
+        model_class: type[models.Model] | str,
+        table_class: type[tables.Table] | str | None = None,
         table_config: dict[str, Any] | None = None,
+        filters: dict[str, Any] | None = None,
         table_kwargs: dict[str, Any] | None = None,
         rename_file: bool = True,
         directory: str = "exports",
+        export_format: str = "xlsx",
         filename: str | None = None,
-    ) -> TableExportJob:
+        **queueable_kwargs: Any,
+    ) -> None:
+
+        super().__init__(**queueable_kwargs)
+
+        self.model_class_path = self._resolve_path(
+            model_class,
+            models.Model,
+            "model",
+        )
+
+        self.table_class_path = (
+            self._resolve_path(
+                table_class,
+                tables.Table,
+                "table_class",
+            )
+            if table_class is not None
+            else None
+        )
+
+        self.export_format = self.normalize_format(export_format)
+
+        self.filters = dict(filters) if filters is not None else {}
+        self.table_config = (
+            dict(table_config) if table_config is not None else {}
+        )
+        self.table_kwargs = (
+            dict(table_kwargs) if table_kwargs is not None else {}
+        )
+
+        self.rename_file = rename_file
+        self.directory = directory
+        self.filename = filename
+
+    # ------------------------------------------------------------------
+    # Configuration
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _resolve_path(
+        value: type | str,
+        expected_type: type,
+        argument: str,
+    ) -> str:
+        """Validate a class or normalize its import path."""
+
+        if isinstance(value, str):
+            if not value.strip():
+                raise ValueError(f"{argument} cannot be empty.")
+
+            return value
+
+        if not isinstance(value, type) or not issubclass(
+            value, expected_type
+        ):
+            raise TypeError(
+                f"{argument} must be a valid "
+                f"{expected_type.__name__} class or import path."
+            )
+
+        if "<locals>" in value.__qualname__:
+            raise ValueError(
+                f"{argument} must reference an importable class."
+            )
+
+        return f"{value.__module__}.{value.__qualname__}"
+
+    @classmethod
+    def normalize_format(cls, export_format: str) -> str:
+        """Normalize and validate the export format."""
 
         export_format = export_format.lower().lstrip(".")
 
@@ -60,28 +121,21 @@ class TableExportJob(Queueable, Reportable):
                 f"Unsupported export format: {export_format}"
             )
 
-        return cls(
-            model_class_path=(
-                f"{model_class.__module__}.{model_class.__qualname__}"
-            ),
-            table_class_path=(
-                f"{table_class.__module__}.{table_class.__qualname__}"
-                if table_class is not None
-                else None
-            ),
-            export_format=export_format,
-            filters=filters or {},
-            table_config=table_config or {},
-            table_kwargs=table_kwargs or {},
-            rename_file=rename_file,
-            directory=directory,
-            filename=filename,
-        )
+        return export_format
+
+    # ------------------------------------------------------------------
+    # Execution
+    # ------------------------------------------------------------------
 
     def handle(self) -> str:
+        """Build and export the table."""
 
         try:
-            self.progress(10, 100, message="Initializing export...")
+            self.progress(
+                current=10,
+                total=100,
+                message="Initializing export...",
+            )
 
             builder = TableBuilder(
                 model=self.model_class_path,
@@ -91,7 +145,11 @@ class TableExportJob(Queueable, Reportable):
                 **self.table_config,
             )
 
-            self.progress(40, 100, message="Generating dataset...")
+            self.progress(
+                current=20,
+                total=100,
+                message="Generating dataset...",
+            )
 
             table = builder.build()
 
@@ -103,13 +161,21 @@ class TableExportJob(Queueable, Reportable):
                 filename=self.filename,
             )
 
-            self.progress(100, 100, message="Export complete.")
-                  
-            return exporter.export()
+            result = exporter.export()
+
+            self.progress(
+                current=100,
+                total=100,
+                message="Export complete.",
+            )
+
+            return result
 
         except Exception:
             logger.exception(
-                "Table export failed: model=%s, table=%s, format=%s",
+                "Table export failed: execution_id=%s, "
+                "model=%s, table=%s, format=%s",
+                self.id,
                 self.model_class_path,
                 self.table_class_path,
                 self.export_format,

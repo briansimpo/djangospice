@@ -1,3 +1,3 @@
-from .job import ResourceImportJob
+from .job import ImportJob
 
-__all__ = ["ResourceImportJob"]
+__all__ = ["ImportJob"]

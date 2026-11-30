@@ -5,7 +5,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-class TemporaryDataset:
+class ImportService:
     """
     Context manager that loads a file into a clean tablib.Dataset 
     and guarantees file deletion upon exit.

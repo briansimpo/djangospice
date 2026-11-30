@@ -1,40 +1,45 @@
+
 from typing import Any
-from dataclasses import dataclass
+
 from django.core.files.storage import default_storage
+
 from djangospice.core.payload import Payload
 from djangospice.queues import Queueable, Reportable
 from djangospice.resources import BaseResource
-from .exporter import ResourceExporter
+
+from .service import ExportService
 
 
-@dataclass
-class ResourceExportJob(Queueable, Reportable):
-    """Background job for heavy-duty data exports."""
-    
-    queue = "data-exports"
+class ExportJob(Queueable, Reportable):
+    """Background job for heavy-duty resource exports."""
+
     export_dir = "exports"
-    resource: BaseResource
-    user_id: str
-    rename_file: bool = False
-    
-        
-    def handle(self) -> dict[str, Any]:
-        self.progress(10, 100, message="Initializing export...")
 
-        # 1. Initialize Service
-        export_service = ResourceExporter(self.resource)
-        
-        self.progress(40, 100, message="Generating dataset...")
-        
-        # 2. Trigger Generation & Storage
+    def __init__(self, *, resource: BaseResource, user_id: str, rename_file: bool = False, **queueable_kwargs: Any) -> None:
+
+        super().__init__(user_id=user_id, **queueable_kwargs)
+
+        self.resource = resource
+        self.rename_file = rename_file
+
+    def handle(self) -> dict[str, Any]:
+        """Execute the resource export."""
+
+        self.progress(current=10, total=100, message="Initializing export...")
+
+        # Initialize exporter
+        export_service = ExportService(self.resource)
+
+        self.progress(current=20, total=100, message="Generating dataset...")
+
+        # Generate and store export
         file_path = export_service.save(
-            folder_path=self.export_dir, 
-            use_uuid=self.rename_file
+            folder_path=self.export_dir,
+            use_uuid=self.rename_file,
         )
 
-        self.progress(100, 100, message="Export complete.")
-        
-        file_url = default_storage.url(file_path)
-        message = "Export completed successfully."
+        self.progress(current=100, total=100, message="Export complete.")
 
-        return Payload(file_url=file_url, message=message).to_dict()
+        file_url = default_storage.url(file_path)
+
+        return Payload(file_url=file_url, message="Export completed successfully.").to_dict()

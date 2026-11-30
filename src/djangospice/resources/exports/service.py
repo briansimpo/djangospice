@@ -7,7 +7,7 @@ from djangospice.excel.reference import ReferenceMapBuilder
 from djangospice.resources import BaseResource
 
 
-class ResourceExporter:
+class ExportService:
     """Service orchestrating ModelResource data extraction and Excel generation."""
     
     def __init__(self, resource: BaseResource, **kwargs: Any):

@@ -1,52 +1,70 @@
-import tablib
+
 from typing import Any
-from dataclasses import dataclass
+
+import tablib
+
 from djangospice.core.payload import Payload
+from djangospice.core.resolvers import resolve_class
 from djangospice.queues import Queueable, Reportable
 from djangospice.resources import BaseResource
-from .dataset import TemporaryDataset 
+
+from .service import ImportService
 
 
-@dataclass
-class ResourceImportJob(Queueable, Reportable):
-    
-    queue = "data-imports"
-    resource: BaseResource
-    file_path: str
-    user_id: str
-    raise_errors: bool = True
+class ImportJob(Queueable, Reportable):
+    """
+    Background job for importing resource datasets.
 
+    Processes large datasets in batches and reports execution progress.
+    """
+
+    batch_size = 500
+
+    def __init__(self, *, resource_path: str, file_path: str, user_id: str, raise_errors: bool = True, **queueable_kwargs: Any) -> None:
+
+        super().__init__(user_id=user_id, **queueable_kwargs)
+
+        self.resource_path = resource_path
+        self.file_path = file_path
+        self.raise_errors = raise_errors
+
+    def get_resource(self) -> BaseResource:
+        """Resolve and instantiate the resource."""
+
+        resource_cls = resolve_class(self.resource_path)
+
+        if (not isinstance(resource_cls, type) or not issubclass(resource_cls, BaseResource)):
+            raise TypeError(f"{self.resource_path} is not a valid BaseResource.")
+
+        return resource_cls()
 
     def handle(self) -> dict[str, Any]:
-        # 1. The Context Manager handles all IO, parsing, and guaranteed cleanup
-        with TemporaryDataset(self.file_path) as dataset:
-            total_rows = len(dataset)
-            
-            if total_rows == 0:
-                return {"imported": 0, "message": "No valid data found in file."}
+        """Execute the dataset import."""
 
-            batch_size = 500
-            
-            # 2. Process and report
-            for start in range(0, total_rows, batch_size):
-                end = min(start + batch_size, total_rows)
-                
-                # Create a chunked dataset keeping original headers
+        resource = self.get_resource()
+
+        with ImportService(self.file_path) as dataset:
+
+            total_rows = len(dataset)
+
+            if total_rows == 0:
+                return Payload(imported=0, message="No valid data found in file.").to_dict()
+
+            for start in range(0, total_rows, self.batch_size):
+
+                end = min(
+                    start + self.batch_size,
+                    total_rows,
+                )
+
+                # Preserve original dataset headers.
                 batch = tablib.Dataset(headers=dataset.headers)
                 batch.extend(dataset[start:end])
 
-                self.resource.import_data(
-                    dataset=batch, 
-                    raise_errors=self.raise_errors
-                )
-                
-                self.progress(
-                    current=end,
-                    total=total_rows,
-                    message=f"Importing records. {self.percent}% completed."
-                )
-            
-           
-            message = f"Successfully imported {total_rows} records.",
+                # Import current batch.
+                resource.import_data(dataset=batch, raise_errors=self.raise_errors)
 
-            return Payload(total_rows=total_rows, message=message).to_dict()
+                # Report progress.
+                self.progress(current=end, total=total_rows, message=f"Importing records. {self.percent}% completed.")
+
+            return Payload(imported=total_rows, message=f"Successfully imported {total_rows} records.").to_dict()

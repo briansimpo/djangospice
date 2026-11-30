@@ -1,6 +1,6 @@
+
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Any
 
 from djangospice.core.resolvers import resolve_class
@@ -10,35 +10,57 @@ from .event import Event
 from .listener import EventListener
 
 
-@dataclass(kw_only=True)
 class ExecuteEventListener(Queueable):
-    """Executes an event listener through the Jobs subsystem."""
+    """
+    Executes an event listener through the Jobs subsystem.
 
-    listener_path: str
-    event_name: str
+    Supports:
+    - Structured Event instances.
+    - Named events with positional and keyword arguments.
+    """
 
-    # Set for structured Event instances.
-    event_path: str | None = None
-    event_data: dict[str, Any] = field(default_factory=dict)
+    def __init__(
+        self,
+        *,
+        listener_path: str,
+        event_name: str,
+        event_path: str | None = None,
+        event_data: dict[str, Any] | None = None,
+        event_args: list[Any] | None = None,
+        event_kwargs: dict[str, Any] | None = None,
+        **queueable_kwargs: Any,
+    ) -> None:
 
-    # Used for named events.
-    args: list[Any] = field(default_factory=list)
-    kwargs: dict[str, Any] = field(default_factory=dict)
+        super().__init__(**queueable_kwargs)
+
+        self.listener_path = listener_path
+        self.event_name = event_name
+
+        # Structured event payload
+        self.event_path = event_path
+        self.event_data = event_data if event_data is not None else {}
+
+        # Named event arguments
+        self.args = event_args if event_args is not None else []
+        self.kwargs = event_kwargs if event_kwargs is not None else {}
 
     def handle(self) -> Any:
+        """Resolve and execute the registered event listener."""
+
         listener_cls = resolve_class(self.listener_path)
 
-        if not isinstance(listener_cls, type) or not issubclass(listener_cls, EventListener):
+        if (not isinstance(listener_cls, type) or not issubclass(listener_cls, EventListener)):
             raise TypeError(
                 f"{self.listener_path} is not a valid EventListener."
             )
 
         listener = listener_cls()
 
+        # Structured event dispatch
         if self.event_path:
             event_cls = resolve_class(self.event_path)
 
-            if not isinstance(event_cls, type) or not issubclass(event_cls, Event):
+            if (not isinstance(event_cls, type) or not issubclass(event_cls, Event)):
                 raise TypeError(
                     f"{self.event_path} is not a valid Event."
                 )
@@ -47,6 +69,7 @@ class ExecuteEventListener(Queueable):
 
             return listener.handle(event)
 
+        # Named event dispatch
         return listener.handle(
             self.event_name,
             *self.args,

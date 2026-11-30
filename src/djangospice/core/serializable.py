@@ -6,75 +6,117 @@ from copy import deepcopy
 from dataclasses import MISSING, fields, is_dataclass
 from typing import Any, TypeVar
 
-from .serializer import (
-    deserialize,
-    serialize,
-    construct_dataclass,
-)
+from .serializer import deserialize, serialize
+
 
 T = TypeVar("T", bound="Serializable")
 
 
 class Serializable:
     """
-    Base class for mutable serializable dataclasses.
+    Base class for serializable Python objects.
 
-    Subclasses must be decorated with @dataclass.
+    Supports ordinary classes, dataclasses, inheritance and slots.
+
+    Serialization is based on instance state rather than dataclass
+    field definitions.
     """
 
     __djangospice_serializable__ = True
 
+    # Attributes excluded from serialization.
+    __serialize_exclude__: frozenset[str] = frozenset()
+
     # --------------------------------------------------------
-    # Validation
+    # State inspection
     # --------------------------------------------------------
 
     @classmethod
-    def _validate_class(cls) -> None:
-        if not is_dataclass(cls):
-            raise TypeError(
-                f"{cls.__name__} must be decorated with @dataclass."
+    def _excluded_fields(cls) -> set[str]:
+        """Collect excluded attributes throughout the MRO."""
+
+        excluded = set()
+
+        for base in reversed(cls.__mro__):
+            excluded.update(
+                getattr(base, "__serialize_exclude__", ())
             )
 
-    def _validate(self) -> None:
-        if not is_dataclass(self):
-            raise TypeError(
-                f"{type(self).__name__} must be a dataclass instance."
-            )
+        return excluded
+
+    def _state(self) -> dict[str, Any]:
+        """
+        Collect serializable instance attributes.
+
+        Supports both __dict__ and __slots__.
+        """
+
+        state: dict[str, Any] = {}
+
+        # Ordinary instance attributes.
+        if hasattr(self, "__dict__"):
+            state.update(vars(self))
+
+        # Slotted attributes, including inherited slots.
+        for cls in reversed(type(self).__mro__):
+            slots = cls.__dict__.get("__slots__", ())
+
+            if isinstance(slots, str):
+                slots = (slots,)
+
+            for name in slots:
+                if name in {"__dict__", "__weakref__"}:
+                    continue
+
+                if hasattr(self, name):
+                    state[name] = getattr(self, name)
+
+        # Exclude transient attributes.
+        excluded = self._excluded_fields()
+
+        return {
+            key: value
+            for key, value in state.items()
+            if key not in excluded
+        }
 
     @classmethod
     def _field_names(cls) -> set[str]:
-        cls._validate_class()
-        return {field.name for field in fields(cls)}
+        """Return declared and dataclass field names."""
+
+        names = set()
+
+        for base in reversed(cls.__mro__):
+            names.update(
+                getattr(base, "__annotations__", {}).keys()
+            )
+
+            slots = base.__dict__.get("__slots__", ())
+
+            if isinstance(slots, str):
+                slots = (slots,)
+
+            names.update(
+                name for name in slots
+                if name not in {"__dict__", "__weakref__"}
+            )
+
+            if is_dataclass(base):
+                names.update(field.name for field in fields(base))
+
+        return names
 
     # --------------------------------------------------------
     # Attribute access
     # --------------------------------------------------------
 
     def get(self, key: str, default: Any = None) -> Any:
-        """Get a declared attribute."""
-
-        self._validate()
-
-        if key not in self._field_names():
+        if key not in self._field_names() and key not in self._state():
             return default
 
-        return getattr(self, key)
+        return getattr(self, key, default)
 
-    def set(
-        self,
-        key: str | None = None,
-        value: Any = None,
-        **kwargs: Any,
-    ) -> T:
-        """
-        Set one or multiple declared attributes.
-
-        Examples:
-            instance.set("name", "John")
-            instance.set(name="John", age=25)
-        """
-
-        self._validate()
+    def set(self, key: str | None = None, value: Any = None, **kwargs: Any) -> T:
 
         updates = {}
 
@@ -83,13 +125,13 @@ class Serializable:
 
         updates.update(kwargs)
 
-        valid_fields = self._field_names()
+        valid_fields = self._field_names() | set(self._state())
 
         for attr, attr_value in updates.items():
             if attr not in valid_fields:
                 raise AttributeError(
                     f"{type(self).__name__} has no "
-                    f"serializable field '{attr}'."
+                    f"serializable attribute '{attr}'."
                 )
 
             setattr(self, attr, attr_value)
@@ -102,17 +144,15 @@ class Serializable:
 
     def to_dict(self) -> dict[str, Any]:
         """
-        Return a recursively serialized dictionary.
+        Serialize the object's instance state.
 
-        Nested dataclasses, models, collections and other
-        supported values retain their serialization metadata.
+        Nested objects and supported values are delegated
+        to the shared serializer.
         """
 
-        self._validate()
-
         return {
-            field.name: serialize(getattr(self, field.name))
-            for field in fields(self)
+            key: serialize(value)
+            for key, value in self._state().items()
         }
 
     def to_json(self, **kwargs: Any) -> str:
@@ -125,25 +165,45 @@ class Serializable:
     # --------------------------------------------------------
 
     @classmethod
+    def _restore(cls: type[T], data: dict[str, Any]) -> T:
+        """
+        Restore an object without invoking its constructor.
+
+        This is important for objects whose constructors require
+        arguments or generate execution identifiers.
+        """
+
+        instance = cls.__new__(cls)
+
+        excluded = cls._excluded_fields()
+
+        for key, value in data.items():
+            if key in excluded:
+                continue
+
+            setattr(instance, key, deserialize(value))
+
+        return instance
+
+    @classmethod
     def from_dict(cls: type[T], data: dict[str, Any]) -> T:
         """
-        Reconstruct an instance from a serialized dictionary.
+        Reconstruct an object from a dictionary.
 
         Accepts:
-            - Ordinary dictionaries
-            - Dictionaries containing tagged nested objects
-            - Fully tagged serialized dataclass representations
+        - Ordinary dictionaries.
+        - Dictionaries containing tagged nested values.
+        - Fully tagged object representations.
+        - Legacy dataclass representations.
         """
-
-        cls._validate_class()
 
         if not isinstance(data, dict):
             raise TypeError(
                 f"Expected dictionary, got {type(data).__name__}."
             )
 
-        # Support passing the complete tagged representation.
-        if data.get("__type__") == "dataclass":
+        # Support complete tagged representations.
+        if data.get("__type__") in {"object", "dataclass"}:
             instance = deserialize(data)
 
             if not isinstance(instance, cls):
@@ -154,17 +214,11 @@ class Serializable:
 
             return instance
 
-        # Recursively restore nested values.
-        decoded_data = {
-            key: deserialize(value)
-            for key, value in data.items()
-        }
-
-        return construct_dataclass(cls, decoded_data)
+        return cls._restore(data)
 
     @classmethod
     def from_json(cls: type[T], data: str) -> T:
-        """Reconstruct an instance from JSON."""
+        """Reconstruct an object from JSON."""
 
         return cls.from_dict(json.loads(data))
 
@@ -178,19 +232,17 @@ class Serializable:
         return type(self).from_dict(self.to_dict())
 
     def update(self: T, **kwargs: Any) -> T:
-        """Update existing declared fields."""
+        """Update existing declared attributes."""
 
         return self.set(**kwargs)
 
     def merge(self: T, other: T) -> T:
         """
-        Merge another instance into this instance.
+        Merge another compatible instance.
 
         None values are ignored. Dictionaries, lists and sets
         are merged; other values are replaced.
         """
-
-        self._validate()
 
         if not isinstance(other, type(self)):
             raise TypeError(
@@ -198,13 +250,12 @@ class Serializable:
                 f"into {type(self).__name__}."
             )
 
-        for field in fields(self):
-            incoming = getattr(other, field.name)
+        for key, incoming in other._state().items():
 
             if incoming is None:
                 continue
 
-            current = getattr(self, field.name)
+            current = getattr(self, key, None)
 
             if isinstance(current, dict) and isinstance(incoming, dict):
                 current.update(deepcopy(incoming))
@@ -216,25 +267,43 @@ class Serializable:
                 current.update(deepcopy(incoming))
 
             else:
-                setattr(self, field.name, deepcopy(incoming))
+                setattr(self, key, deepcopy(incoming))
 
         return self
 
     def clear(self: T) -> T:
-        """Reset all fields to their defaults."""
+        """Reset serializable attributes to their defaults."""
 
-        self._validate()
+        defaults: dict[str, Any] = {}
 
-        for field in fields(self):
-            if field.default is not MISSING:
-                value = deepcopy(field.default)
+        for base in reversed(type(self).__mro__):
 
-            elif field.default_factory is not MISSING:
-                value = field.default_factory()
+            if is_dataclass(base):
+                for field in fields(base):
+                    if field.default is not MISSING:
+                        defaults[field.name] = deepcopy(field.default)
 
+                    elif field.default_factory is not MISSING:
+                        defaults[field.name] = field.default_factory()
+
+            for name in base.__dict__.get("__annotations__", {}):
+                if name in base.__dict__:
+                    defaults[name] = deepcopy(base.__dict__[name])
+
+        for key in self._state():
+            if key in defaults:
+                setattr(self, key, deepcopy(defaults[key]))
             else:
-                value = None
-
-            setattr(self, field.name, value)
+                setattr(self, key, None)
 
         return self
+
+    def __repr__(self) -> str:
+        state = self._state()
+
+        attributes = ", ".join(
+            f"{key}={value!r}"
+            for key, value in state.items()
+        )
+
+        return f"{type(self).__name__}({attributes})"
