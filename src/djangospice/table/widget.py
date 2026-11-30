@@ -12,10 +12,12 @@ from djangospice.exec.decorators import get
 from djangospice.utils import get_template_name
 from djangospice.widget.widget import Widget
 
+from djangospice.queues import Queue
+
 from .builders import TableExportConfig, TableExportFilter
 from .composers import TableComposer, FilterComposer, SearchComposer
 from .fields import TableField
-from .job import TableExportJob
+from .jobs import TableExportJob
 from .skeleton import TableSkeleton
 from .apps import namespace
 
@@ -390,7 +392,7 @@ class TableWidget(Widget):
             rename_file=self.export_unique_filename,
         )
 
-        job.dispatch()
+        Queue.push(job)
 
         return self.response().info("Export started.")
              

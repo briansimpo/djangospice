@@ -5,7 +5,7 @@ import uuid
 from .celery import CeleryAdapter
 from .enums import JobStatus
 from .handle import JobHandle
-from .job import Job
+from .queueable import Queueable
 
 
 class JobDispatcher:
@@ -15,7 +15,7 @@ class JobDispatcher:
     """
 
     @classmethod
-    def dispatch(cls, job: Job) -> JobHandle:
+    def dispatch(cls, job: Queueable) -> JobHandle:
 
         job_id = str(uuid.uuid4())
         job._id = job_id

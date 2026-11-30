@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from django.db.models import Q
 
-from djangospice.core.resolver import resolve_class
+from djangospice.core.resolvers import resolve_class
 from djangospice.filters.helpers import dynamic_queryset
 from .resolver import TableResolver
 

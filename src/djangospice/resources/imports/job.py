@@ -2,13 +2,13 @@ import tablib
 from typing import Any
 from dataclasses import dataclass
 from djangospice.core.payload import Payload
-from djangospice.jobs.job import Job
+from djangospice.queues import Queueable, Reportable
 from djangospice.resources import BaseResource
 from .dataset import TemporaryDataset 
 
 
 @dataclass
-class ResourceImportJob(Job):
+class ResourceImportJob(Queueable, Reportable):
     
     queue = "data-imports"
     resource: BaseResource

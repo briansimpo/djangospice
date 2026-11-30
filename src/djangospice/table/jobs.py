@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Type
 
 from django.db import models
 
-from djangospice.jobs.job import Job
+from djangospice.queues import Queueable, Reportable
 
 from .builders import TableBuilder
 from .exporter import TableExporter
@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True)
-class TableExportJob(Job):
+class TableExportJob(Queueable, Reportable):
 
     SUPPORTED_FORMATS: ClassVar[tuple[str, ...]] = (
         "csv",

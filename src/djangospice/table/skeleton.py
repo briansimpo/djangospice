@@ -4,7 +4,7 @@ from .apps import namespace
 
 
 class TableSkeleton(Skeleton):
-    template_name = get_template_name("skeleton.html")
+    template_name = get_template_name("skeleton.html", namespace)
 
     def __init__(self, rows=5, columns=5, **kwargs):
         self.rows = rows

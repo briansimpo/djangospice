@@ -4,7 +4,7 @@ from typing import Any
 
 from celery.exceptions import Retry
 
-from .job import Job
+from .queueable import Queueable
 from .enums import JobStatus
 from .result import JobResult
 from .reporter import JobReporter
@@ -24,13 +24,9 @@ class JobWorker:
     def __init__(self, task: Any = None) -> None:
         self.task = task
 
-    def execute(self, job: Job) -> JobResult:
+    def execute(self, job: Queueable) -> JobResult:
         # Establish execution identifier.
-        job._id = (
-            self.task.request.id
-            if self.task
-            else (job.id or "sync-execution")
-        )
+        job._id = self.task.request.id
 
         reporter = JobReporter(self.task)
         token = active_reporter.set(reporter)
@@ -87,7 +83,7 @@ class JobWorker:
         finally:
             active_reporter.reset(token)
 
-    def _should_retry(self, job: Job, exc: Exception) -> bool:
+    def _should_retry(self, job: Queueable, exc: Exception) -> bool:
         if not self.task:
             return False
 
@@ -105,7 +101,7 @@ class JobWorker:
         return self.task.request.retries < job.max_retries
 
     @staticmethod
-    def _get_countdown(job: Job, retries: int) -> int:
+    def _get_countdown(job: Queueable, retries: int) -> int:
         if job.retry_backoff <= 0:
             return 0
 

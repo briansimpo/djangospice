@@ -17,7 +17,7 @@ from django.db.models import QuerySet
 from rest_framework.serializers import BaseSerializer
 
 from .references import ModelReference, CollectionReference
-from .resolver import resolve_class
+from .resolvers import resolve_class
 
 
 logger = logging.getLogger(__name__)

@@ -6,8 +6,8 @@ from celery import Task
 
 from djangospice.socket.broadcast import Broadcast
 
-from .job import Job
 from .enums import JobStatus
+from .queueable import Queueable
 
 
 class JobReporter:
@@ -18,7 +18,7 @@ class JobReporter:
     def __init__(self, task: Task = None) -> None:
         self.task = task
 
-    def publish(self, job: Job, event: str, **extra: Any ) -> None:
+    def publish(self, job: Queueable, event: str, **extra: Any ) -> None:
         data = {
             **job.to_status(),
             **extra,
@@ -36,17 +36,17 @@ class JobReporter:
             data=data
         )
 
-    def queued(self, job: Job) -> None:
+    def queued(self, job: Queueable) -> None:
         job.status = JobStatus.QUEUED
 
         self.publish(job, "job_queued")
 
-    def started(self, job: Job) -> None:
+    def started(self, job: Queueable) -> None:
         job.status = JobStatus.STARTED
 
         self.publish(job, "job_started")
 
-    def progress(self, job: Job, current: int, total: int, message: str = "", **extra: Any) -> None:
+    def progress(self, job: Queueable, current: int, total: int, message: str = "", **extra: Any) -> None:
         job.current = current
         job.total = total
         job.status = JobStatus.RUNNING
@@ -58,7 +58,7 @@ class JobReporter:
             extra=extra,
         )
 
-    def retrying(self, job: Job, exception: Exception, countdown: int = 0) -> None:
+    def retrying(self, job: Queueable, exception: Exception, countdown: int = 0) -> None:
         job.status = JobStatus.RETRYING
 
         self.publish(
@@ -68,7 +68,7 @@ class JobReporter:
             countdown=countdown,
         )
 
-    def completed(self, job: Job, job_result=None) -> None:
+    def completed(self, job: Queueable, job_result=None) -> None:
         job.current = job.total
         job.status = JobStatus.SUCCESS
 
@@ -80,7 +80,7 @@ class JobReporter:
             result=result,
         )
 
-    def failed(self, job: Job, exception: Exception) -> None:
+    def failed(self, job: Queueable, exception: Exception) -> None:
         job.status = JobStatus.FAILURE
 
         self.publish(

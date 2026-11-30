@@ -1,33 +1,23 @@
+# djangospice/events/bus.py
+
 from __future__ import annotations
 
 import logging
-
 from typing import Any
 
-from djangospice.core.resolver import (
-    get_instance_path, 
-    get_class_path
-)
+from djangospice.core.resolvers import get_instance_path, get_class_path
+from djangospice.queues import Queue
 
 from .event import Event
-from .registry import EventRegistry
-from .listener import EventListener
 from .jobs import ExecuteEventListener
+from .listener import EventListener
+from .registry import EventRegistry
 
 
 logger = logging.getLogger(__name__)
 
 
 class EventBus:
-    """
-    EventBus provides event publishing and listener notification.
-
-    It supports:
-        - Structured Event instances.
-        - Named events with positional and keyword arguments.
-        - Synchronous listeners.
-        - Queued listeners executed through Djangospice Jobs.
-    """
 
     @classmethod
     def listen(cls, event: str | type[Event], listener_cls: type[EventListener]) -> None:
@@ -43,14 +33,6 @@ class EventBus:
 
     @classmethod
     def dispatch(cls, event: Event | str, *args: Any, **kwargs: Any) -> list[Any]:
-        """
-        Publish an event and notify its registered listeners.
-
-        Queued listeners are submitted as Jobs.
-        Synchronous listeners execute immediately.
-
-        Returns handles for queued jobs.
-        """
 
         if isinstance(event, Event):
             if args or kwargs:
@@ -60,18 +42,11 @@ class EventBus:
                 )
 
             event_name = EventRegistry.normalize(event)
-
-            event_path = get_instance_path(event)
-            payload = event.to_dict()
+            structured_event = True
 
         elif isinstance(event, str):
             event_name = EventRegistry.normalize(event)
-            event_path = None
-
-            payload = {
-                "args": list(args),
-                "kwargs": kwargs,
-            }
+            structured_event = False
 
         else:
             raise TypeError(
@@ -87,32 +62,43 @@ class EventBus:
             )
             return []
 
-        job_handles = []
+        results = []
 
         for listener_cls in listeners:
 
+            # Queued listener
             if getattr(listener_cls, "should_queue", False):
 
-                job = ExecuteEventListener(
-                    listener_path=get_class_path(listener_cls),
-                    event_name=event_name,
-                    event_path=event_path,
-                    payload=payload,
-                )
+                listener_path = get_class_path(listener_cls)
 
-                # Delegate queueing and execution to Jobs.
-                job_handles.append(job.dispatch())
+                if structured_event:
+                    event_path = get_instance_path(event)
 
-            else:
-                listener = listener_cls()
-
-                if isinstance(event, Event):
-                    listener.handle(event)
+                    job = ExecuteEventListener(
+                        listener_path=listener_path,
+                        event_name=event_name,
+                        event_path=event_path,
+                        event_data=event.to_dict(),
+                    )
                 else:
-                    listener.handle(
-                        event_name,
-                        *args,
-                        **kwargs,
+                    job = ExecuteEventListener(
+                        listener_path=listener_path,
+                        event_name=event_name,
+                        args=list(args),
+                        kwargs=kwargs,
                     )
 
-        return job_handles
+                results.append(Queue.push(job))
+                continue
+
+            # Synchronous listener
+            listener = listener_cls()
+
+            if structured_event:
+                results.append(listener.handle(event))
+            else:
+                results.append(
+                    listener.handle(event_name, *args, **kwargs)
+                )
+
+        return results
