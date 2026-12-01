@@ -1,6 +1,6 @@
 from .base import NotificationChannel
 from .discord import DiscordChannel
-from .email import EmailChannel
+from .mail import MailChannel
 from .push import PushChannel
 from .slack import SlackChannel
 from .sms import SMSChannel
@@ -10,7 +10,7 @@ from .whatsapp import WhatsAppChannel
 __all__ = [
     "NotificationChannel", 
     "DiscordChannel", 
-    "EmailChannel", 
+    "MailChannel", 
     "PushChannel", 
     "SlackChannel", 
     "SMSChannel", 

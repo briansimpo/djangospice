@@ -122,7 +122,7 @@ class Email:
         Adds attachments to the email if any are defined. Supports file paths and uploaded files.
         
         Args:
-            email_message (EmailMessage): The email message to attach files to.
+            email_message (MailMessage): The email message to attach files to.
         """
         if not self.attachments:
             return

@@ -11,7 +11,7 @@ from .enums import (
 from .messages import (
     DatabaseMessage,
     DiscordMessage,
-    EmailMessage,
+    MailMessage,
     Message,
     PushMessage,
     SlackMessage,
@@ -79,7 +79,7 @@ class Notification(Executable):
             tuple[Channel, ...]: A tuple of supported channels.
         """
         return (
-            Channel.EMAIL,
+            Channel.MAIL,
         )
 
     def supports(self, channel: Channel, user) -> bool:
@@ -133,8 +133,8 @@ class Notification(Executable):
         """
         return None
 
-    def to_email(self, user) -> EmailMessage | None:
-        """Build an email message payload."""
+    def to_mail(self, user) -> MailMessage | None:
+        """Build a mail message payload."""
         return None
 
     def to_sms(self, user) -> SmsMessage | None:

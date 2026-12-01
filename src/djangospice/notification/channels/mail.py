@@ -7,17 +7,17 @@ from django.core.mail import EmailMultiAlternatives
 
 from djangospice.notification.channels import NotificationChannel
 from djangospice.notification.enums import Channel
-from djangospice.notification.messages import EmailMessage
+from djangospice.notification.messages import MailMessage
 from djangospice.notification.models import Notification
 
 
 logger = logging.getLogger(__name__)
 
 
-class EmailChannel(NotificationChannel[EmailMessage]):
-    """Delivers notifications via Email."""
+class MailChannel(NotificationChannel[MailMessage]):
+    """Delivers notifications via Mail."""
 
-    channel = Channel.EMAIL
+    channel = Channel.MAIL
 
     def send(self, user: AbstractUser, notification: Notification) -> dict[str, Any] | None:
         message = self.message(notification)

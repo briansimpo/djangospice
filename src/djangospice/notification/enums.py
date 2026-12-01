@@ -17,7 +17,7 @@ class NotificationVerb(models.TextChoices):
 
 
 class Channel(models.TextChoices):
-    EMAIL = "email", "Email"
+    MAIL = "mail", "Mail"
     PUSH = "push", "Push"
     SMS = "sms", "SMS"
     DISCORD = "discord", "Discord"

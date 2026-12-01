@@ -78,7 +78,7 @@ class Migration(migrations.Migration):
                 ('created', model_utils.fields.AutoCreatedField(default=django.utils.timezone.now, editable=False, verbose_name='created')),
                 ('modified', model_utils.fields.AutoLastModifiedField(default=django.utils.timezone.now, editable=False, verbose_name='modified')),
                 ('id', model_utils.fields.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ('channel', models.CharField(choices=[('email', 'Email'), ('push', 'Push'), ('sms', 'SMS'), ('discord', 'Discord'), ('slack', 'Slack'), ('telegram', 'Telegram'), ('whatsapp', 'Whatsapp')], max_length=100)),
+                ('channel', models.CharField(choices=[('mail', 'Mail'), ('push', 'Push'), ('sms', 'SMS'), ('discord', 'Discord'), ('slack', 'Slack'), ('telegram', 'Telegram'), ('whatsapp', 'Whatsapp')], max_length=100)),
                 ('status', models.CharField(choices=[('PENDING', 'Pending'), ('PROCESSING', 'Processing'), ('SENT', 'Sent'), ('DELIVERED', 'Delivered'), ('READ', 'Read'), ('FAILED', 'Failed'), ('RETRY', 'Retrying'), ('CANCELLED', 'Cancelled')], default='PENDING', max_length=50)),
                 ('provider', models.CharField(blank=True, help_text='The provider used (Twilio, SendGrid, FCM, etc.).', max_length=255, null=True)),
                 ('attempts', models.PositiveIntegerField(default=0)),

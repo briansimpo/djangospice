@@ -1,7 +1,7 @@
 from .base import Message
 from .database import DatabaseMessage
 from .discord import DiscordMessage
-from .email import EmailMessage
+from .mail import MailMessage
 from .push import PushMessage
 from .slack import SlackMessage
 from .sms import SmsMessage
@@ -13,7 +13,7 @@ __all__ = [
     "Message", 
     "DatabaseMessage", 
     "DiscordMessage", 
-    "EmailMessage", 
+    "MailMessage", 
     "PushMessage", 
     "SlackMessage", 
     "SmsMessage", 

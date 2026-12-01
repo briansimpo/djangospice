@@ -8,7 +8,6 @@ from urllib.parse import urlencode, urlsplit, urlunsplit, parse_qsl
 from django.apps import apps
 from django.core.exceptions import AppRegistryNotReady, PermissionDenied
 from django.utils.text import camel_case_to_spaces
-
 from djangospice.core.formatting import snake_case
 from djangospice.http.querystate import QueryState
 from .action import Action, Actions
@@ -35,8 +34,11 @@ class Executable:
     permissions: ClassVar[tuple[str, ...]] = ()
 
     def __init__(self, **kwargs: Any) -> None:
+        from djangospice.auth.models import Authenticatable
+
         self.request: HttpRequest =  kwargs.get("request", None)
-        self.user = getattr(self.request, "user", None)
+        self.user: Authenticatable = getattr(self.request, "user", None)
+        
         existing_kwargs = getattr(self, "kwargs", {})
         if kwargs:
             self.kwargs = {**existing_kwargs, **kwargs}

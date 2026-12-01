@@ -1,7 +1,7 @@
 from .enums import Channel
 from .channels import (
     DiscordChannel, 
-    EmailChannel,
+    MailChannel,
     PushChannel,
     SlackChannel,
     SMSChannel,
@@ -12,7 +12,7 @@ from .channels import (
 
 NOTIFICATION_CHANNELS = {
     Channel.DISCORD: DiscordChannel,
-    Channel.EMAIL: EmailChannel,
+    Channel.MAIL: MailChannel,
     Channel.PUSH: PushChannel,
     Channel.SLACK: SlackChannel,
     Channel.SMS: SMSChannel,

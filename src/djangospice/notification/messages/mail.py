@@ -5,7 +5,7 @@ from .base import Message
 
 
 @dataclass(kw_only=True)
-class EmailMessage(Message):
+class MailMessage(Message):
     """
     Payload for constructing an email delivery.
     

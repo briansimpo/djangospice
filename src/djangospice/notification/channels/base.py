@@ -27,7 +27,7 @@ class NotificationChannel(ABC, Generic[T]):
         """
         super().__init_subclass__(**kwargs)
 
-        # Inspect the generic base classes (e.g., NotificationChannel[EmailMessage])
+        # Inspect the generic base classes (e.g., NotificationChannel[MailMessage])
         for base in getattr(cls, "__orig_bases__", []):
             origin = get_origin(base) or base
             if origin is NotificationChannel:
