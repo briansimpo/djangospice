@@ -2,7 +2,6 @@ from .config import AppConfig
 from .permission import Permission
 from .dependency import Dependency
 from .metadata import Metadata
-from .shortcuts import packages
 
 
 __all__ = [
@@ -10,5 +9,4 @@ __all__ = [
     "Permission",
     "Dependency",
     "Metadata",
-    "packages"
 ]

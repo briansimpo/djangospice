@@ -19,6 +19,9 @@ class Queueable(Serializable):
 
     # Queueable configuration
     name: ClassVar[str | None] = None
+    queue: ClassVar[str | None] = None
+    priority: ClassVar[int | None] = None
+    countdown: ClassVar[int | None] = None
 
     retry_on: ClassVar[tuple[type[Exception], ...]] = (Exception,)
     max_retries: ClassVar[int] = 3

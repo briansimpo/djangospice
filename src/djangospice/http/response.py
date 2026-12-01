@@ -307,6 +307,9 @@ class Response(HttpResponse):
         self.htmx.redirect(url)
         return self._sync()
 
+    def file_url(self, url: str) -> Self:
+        return self.redirect(url)
+
     def navigate(self, path: str,*, target: str | None = None, swap: str | None = None, select: str | None = None) -> Self:
         """Set HX-Location for client-side navigation."""
         self.htmx.navigate(

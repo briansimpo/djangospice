@@ -7,8 +7,8 @@ from typing import Iterable
 from django.apps import AppConfig, apps
 from django.urls import URLPattern, URLResolver, include, path
 
-from djangospice.package.helpers import is_djangospice_app
-from djangospice.package.module import Module
+from .helpers import is_djangospice_app
+from .module import Module
 
 
 URLPatternType = URLPattern | URLResolver

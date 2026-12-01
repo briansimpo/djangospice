@@ -9,6 +9,10 @@ class Queue:
     @classmethod
     def push(cls, job: Queueable, queue: str | None = None, priority: int | None = None, countdown: int | None = None) -> JobHandle:
 
+        queue = queue or job.queue
+        priority = priority or job.priority
+        countdown = countdown or job.countdown
+
         options = DispatchOptions(
             queue=queue, 
             priority=priority, 

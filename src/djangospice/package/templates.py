@@ -5,7 +5,7 @@ import pkgutil
 from django.apps import apps
 from django.template.backends.django import DjangoTemplates
 from django.template.library import import_library
-from djangospice.package.helpers import is_djangospice_app
+from .helpers import is_djangospice_app
 
 
 def discover_template_libraries():
