@@ -8,6 +8,7 @@ from celery import Task
 
 from djangospice.socket.broadcast import Broadcast
 
+from .lifecycle import JobLifecycle
 from .enums import JobStatus, JobEvent
 from .queueable import Queueable
 from .persistence import JobPersistence
@@ -86,6 +87,8 @@ class JobReporter:
 
         job.status = JobStatus.STARTED
 
+        JobLifecycle.started(job)
+
         self.publish(
             job=job, 
             event=JobEvent.STARTED
@@ -105,6 +108,12 @@ class JobReporter:
         job.total = total
         job.status = JobStatus.PROGRESS
 
+        JobLifecycle.progressed(
+            job,
+            message=message,
+            **extra,
+        )
+
         self.publish(
             job=job, 
             event=JobEvent.PROGRESSED, 
@@ -117,6 +126,12 @@ class JobReporter:
         JobPersistence.retry(execution_id=job.id, exception=exception)
 
         job.status = JobStatus.RETRY
+
+        JobLifecycle.retry(
+            job,
+            exception=exception,
+            countdown=countdown,
+        )
 
         self.publish(
             job=job, 
@@ -136,6 +151,11 @@ class JobReporter:
 
         result = job_result.result if job_result else None
 
+        JobLifecycle.completed(
+            job,
+            result=result,
+        )
+
         self.publish(
             job=job, 
             event=JobEvent.COMPLETED, 
@@ -147,6 +167,11 @@ class JobReporter:
         JobPersistence.fail(execution_id=job.id, exception=exception)
 
         job.status = JobStatus.FAILURE
+
+        JobLifecycle.failed(
+            job,
+            exception=exception,
+        )
 
         self.publish(
             job=job,

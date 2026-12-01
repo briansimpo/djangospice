@@ -77,14 +77,14 @@ class Queueable(Serializable):
         return f"{app_label}.{cls.__name__}"
 
     @property
-    def alias(self) -> str:
+    def identifier(self) -> str:
         """Canonical queueable identifier."""
         return type(self).get_name()
 
     @property
     def scope(self) -> str:
         """Logical execution scope."""
-        return self.alias
+        return self.identifier
 
     # ------------------------------------------------------------------
     # Progress
@@ -119,7 +119,7 @@ class Queueable(Serializable):
 
         return {
             "id": self.id,
-            "name": self.alias,
+            "name": self.identifier,
             "status": str(self.status),
             "current": self.current,
             "total": self.total,

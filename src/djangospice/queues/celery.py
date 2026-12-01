@@ -6,6 +6,7 @@ from django.db import transaction
 
 from djangospice.core.resolvers import get_instance_path
 
+from .lifecycle import JobLifecycle
 from .persistence import JobPersistence
 from .options import DispatchOptions
 from .queueable import Queueable
@@ -59,6 +60,7 @@ class CeleryAdapter:
 
             except Exception as exc:
                 JobPersistence.dispatch_failed(job.id, exc)
+                JobLifecycle.dispatch_failed(job,exception=exc)
                 logger.exception("Failed to dispatch job %s.", job.id)
                 raise
 
