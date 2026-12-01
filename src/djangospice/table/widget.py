@@ -12,8 +12,6 @@ from djangospice.exec.decorators import get
 from djangospice.utils import get_template_name
 from djangospice.widget.widget import Widget
 
-from djangospice.queues.queue import Queue
-
 from .builders import TableExportConfig, TableExportFilter
 from .composers import TableComposer, FilterComposer, SearchComposer
 from .fields import TableField
@@ -392,7 +390,7 @@ class TableWidget(Widget):
             rename_file=self.export_unique_filename,
         )
 
-        Queue.push(job)
+        job.dispatch()
 
         return self.response().info("Export started.")
              
