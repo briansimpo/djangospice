@@ -137,6 +137,10 @@ class Queueable(Serializable):
         from .persistence import JobPersistence
 
         if JobPersistence.is_cancelled(execution_id=self.id):
-            raise JobCancelled(
-                f"Job {self.id} has been cancelled."
-            )
+            raise JobCancelled(f"Job {self.id} has been cancelled.")
+
+
+    def dispatch(self, queue: str | None = None, priority: int | None = None, countdown: int | None = None):
+        from .queue import Queue
+        
+        Queue.push(self, queue, priority, countdown)
