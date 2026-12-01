@@ -22,6 +22,8 @@ class AppConfig(DjangoAppConfig):
     default = False
     register_app = False
     djangospice_app = True
+    namespace_urls = True
+
     app_enabled: ClassVar[bool] = True
     app_key: ClassVar[str | None] = None
     app_name: ClassVar[str | None] = None

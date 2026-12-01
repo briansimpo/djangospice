@@ -67,7 +67,7 @@ class Routing:
             raise
 
     @classmethod
-    def build_urlpatterns(cls, app_configs: Iterable[AppConfig] | None = None, attribute: str = "urlpatterns", namespace: bool = True) -> list[URLPatternType]:
+    def build_urlpatterns(cls, app_configs: Iterable[AppConfig] | None = None, attribute: str = "urlpatterns") -> list[URLPatternType]:
         """
         Automatically build URL patterns from installed
         Djangospice applications and extensions.
@@ -102,6 +102,8 @@ class Routing:
 
             if not patterns:
                 continue
+
+            namespace = getattr(config, "namespace_urls", True)
 
             if namespace:
                 urlpatterns.append(
