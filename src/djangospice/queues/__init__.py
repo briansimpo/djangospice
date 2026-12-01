@@ -6,5 +6,5 @@ from .reportable import Reportable
 __all__ = [
     "Queue",
     "Queueable",
-    "Reportable"
+    "Reportable",
 ]
