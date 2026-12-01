@@ -4,7 +4,6 @@ import logging
 from typing import Any
 
 from djangospice.core.resolvers import get_instance_path, get_class_path
-from djangospice.queues import Queue
 
 from .event import Event
 from .jobs import ExecuteEventListener
@@ -86,7 +85,8 @@ class EventBus:
                         event_kwargs=kwargs,
                     )
 
-                results.append(Queue.push(job))
+                handler = job.dispatch()
+                results.append(handler)
                 continue
 
             # Synchronous listener
