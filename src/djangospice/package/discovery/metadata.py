@@ -20,9 +20,10 @@ class MetadataDiscovery:
         discovered: list[Metadata] = []
 
         for config in apps.get_app_configs():
-            metadata = self.metadata_from_config(config)
-            if metadata is not None:
-                discovered.append(metadata)
+            if getattr(config, "register_app", True):
+                metadata = self.metadata_from_config(config)
+                if metadata is not None:
+                    discovered.append(metadata)
 
         return tuple(discovered)
 

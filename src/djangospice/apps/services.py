@@ -33,31 +33,35 @@ class AppService:
 
     @transaction.atomic
     def register(self, metadata: Metadata) -> AppInstance:
-        """Register an application or refresh its declared metadata.
+        """Register an application or refresh its declared metadata."""
 
-        Registration does not install the package and does not change the
-        existing application's lifecycle state.
-        """
-        app, created = AppInstance.objects.update_or_create(
+        defaults = {
+            **self._metadata_defaults(metadata),
+            "status": AppStatus.INSTALLED,
+            "enabled": True,
+        }
+
+        app, created = AppInstance.objects.get_or_create(
             key=metadata.key,
-            defaults={
-                **self._metadata_defaults(metadata),
-                "status": AppStatus.INSTALLED,
-                "enabled": True,
-            },
+            defaults=defaults,
         )
 
+        # Lock the registry record before modifying it.
         app = AppInstance.objects.select_for_update().get(pk=app.pk)
 
+        # Validate identity before applying any metadata.
         self._validate_identity(app, metadata)
 
+        # Refresh metadata without resetting lifecycle state.
         if not created:
             self._apply_metadata(app, metadata)
+            app.save()
 
         permission_sync.sync(app, metadata.permissions)
         self._sync_dependencies(app, metadata.dependencies)
 
         return app
+    
 
     def register_many(self, metadata: Iterable[Metadata]) -> list[AppInstance]:
         """Register multiple applications atomically."""
@@ -259,23 +263,39 @@ class AppService:
         return self._record(app, AppAction.UPDATE, successful=False)
 
     @transaction.atomic
-    def complete_update(self, key: str, metadata: Metadata) -> AppInstance:
+    def complete_update(self,key: str, metadata: Metadata) -> AppInstance:
+
         app = self._locked_app(key)
+
         self._require_status(app, key, AppStatus.UPDATING)
         self._validate_identity(app, metadata)
 
         self._apply_metadata(app, metadata)
+
         app.status = AppStatus.INSTALLED
         app.enabled = True
         app.last_error = ""
+
         app.save()
 
-        permission_sync.sync(app, metadata.permissions)
-        self._sync_dependencies(app, metadata.dependencies)
+        permission_sync.sync(
+            app_label=app.app_label,
+            declarations=metadata.permissions,
+        )
 
-        self._complete_latest(app, AppAction.UPDATE, successful=True)
+        self._sync_dependencies(
+            app,
+            metadata.dependencies,
+        )
+
+        self._complete_latest(
+            app,
+            AppAction.UPDATE,
+            successful=True,
+        )
+
         return app
-
+    
     @transaction.atomic
     def fail_update(self, key: str, error: Exception | str) -> AppInstance:
         app = self._locked_app(key)
@@ -300,11 +320,8 @@ class AppService:
 
     @transaction.atomic
     def unregister(self, key: str, *, force: bool = False) -> None:
-        """Remove an app's registry record.
+        """Remove an application's registry record and permissions."""
 
-        This does not uninstall its Python package or remove its Django app
-        from INSTALLED_APPS.
-        """
         app = self._locked_app(key)
 
         dependents = list(
@@ -312,7 +329,10 @@ class AppService:
         )
 
         if dependents and not force:
-            names = ", ".join(sorted({item.app.key for item in dependents}))
+            names = ", ".join(
+                sorted({item.app.key for item in dependents})
+            )
+
             raise AppDependencyError(
                 f"Cannot unregister '{key}'; required by: {names}."
             )
@@ -326,12 +346,14 @@ class AppService:
                 f"Cannot unregister '{key}' while its status is '{app.status}'."
             )
 
-        # Forced unregistration removes references that would otherwise
-        # point to an application no longer present in the registry.
         if force:
-            AppDependency.objects.filter(dependency_key=key).delete()
+            AppDependency.objects.filter(
+                dependency_key=key,
+            ).delete()
 
-        permission_sync.remove(app)
+        # Remove permissions belonging to this application.
+        permission_sync.remove(app.app_label)
+
         app.delete()
 
     # ------------------------------------------------------------------
@@ -344,7 +366,7 @@ class AppService:
             "name": metadata.name,
             "app_label": metadata.app_label or metadata.key,
             "package": metadata.package or "",
-            "version": metadata.version or  "",
+            "version": metadata.version or "",
             "django_app": metadata.django_app or "",
             "description": metadata.description or "",
             "author": metadata.author or "",
@@ -353,27 +375,19 @@ class AppService:
             "homepage": metadata.homepage or "",
         }
 
+
     @staticmethod
-    def _apply_metadata(app: AppInstance, metadata: Metadata) -> None:
+    def _apply_metadata(app: AppInstance, metadata: Metadata,) -> None:
         for field, value in AppService._metadata_defaults(metadata).items():
             setattr(app, field, value)
 
+
     @staticmethod
     def _validate_identity(app: AppInstance, metadata: Metadata) -> None:
+
         if app.key != metadata.key:
-            raise AppStateError("Metadata key does not match the registered app.")
-
-        if app.package != metadata.package:
             raise AppStateError(
-                f"Application key '{metadata.key}' is already registered "
-                f"for package '{app.package}'."
-            )
-
-        expected_label = metadata.app_label or metadata.key
-        if app.app_label != expected_label:
-            raise AppStateError(
-                f"Application '{metadata.key}' is already registered with "
-                f"app label '{app.app_label}'."
+                "Metadata key does not match the registered application."
             )
 
     def _locked_app(self, key: str) -> AppInstance:
@@ -434,7 +448,7 @@ class AppService:
         )
 
     def _complete_latest(self, app: AppInstance, action: str, *, successful: bool, error: str = "") -> None:
-        record = (
+        record: AppInstallation = (
             app.installation_history
             .select_for_update()
             .filter(action=action, completed_at__isnull=True)

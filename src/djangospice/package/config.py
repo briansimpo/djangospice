@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from logging import getLogger
 from typing import ClassVar
 
@@ -19,6 +20,7 @@ logger = getLogger(__name__)
 class AppConfig(DjangoAppConfig):
     """Base configuration for Djangospice applications."""
     default = False
+    register_app = False
     djangospice_app = True
     app_enabled: ClassVar[bool] = True
     app_key: ClassVar[str | None] = None
@@ -41,10 +43,42 @@ class AppConfig(DjangoAppConfig):
         # Automatically make concrete configurations discoverable.
         cls.default = True
 
+        cls._configure_name()
         cls._configure_namespace()
         cls._configure_verbose_name()
+        cls._configure_app_identity()
         cls._configure_app_url()
         cls._configure_app_icon()
+
+    @classmethod
+    def _configure_name(cls) -> None:
+        """
+        Automatically determine the Django application import path.
+
+        Resolution priority:
+            1. Explicitly declared name.
+            2. Python package containing the AppConfig class.
+            3. Parent package of the class module.
+        """
+
+        # Respect explicitly declared application names.
+        name = cls.__dict__.get("name")
+
+        if isinstance(name, str) and name.strip():
+            cls.name = name.strip()
+            return
+
+        # Discover the package containing this AppConfig.
+        module = sys.modules.get(cls.__module__)
+        package = getattr(module, "__package__", None)
+
+        if isinstance(package, str) and package.strip():
+            cls.name = package
+            return
+
+        # Fallback to the parent Python module.
+        module_path = cls.__module__
+        cls.name = module_path.rpartition(".")[0] or module_path
 
     @classmethod
     def _configure_namespace(cls) -> None:
@@ -117,6 +151,28 @@ class AppConfig(DjangoAppConfig):
         cls.app_icon = f"/static/{cls.namespace}/{icon}"
 
     @classmethod
+    def _configure_app_identity(cls) -> None:
+        """
+        Automatically configure the application's identity.
+
+        Defaults:
+            app_key: Generated from namespace.
+            app_name: Generated from verbose_name.
+        """
+
+        # Generate application registry key.
+        app_key = cls.__dict__.get("app_key")
+
+        if not isinstance(app_key, str) or not app_key.strip():
+            cls.app_key = cls.namespace
+
+        # Generate application display name.
+        app_name = cls.__dict__.get("app_name")
+
+        if not isinstance(app_name, str) or not app_name.strip():
+            cls.app_name = cls.verbose_name
+
+    @classmethod
     def _get_icon_path(cls, icon: str) -> str:
         """
         Return the static asset path for the application icon.
@@ -161,3 +217,16 @@ class AppConfig(DjangoAppConfig):
 
     def load_module(self, module):
         Module.discover(module)
+
+    def get_permissions(self) -> list[Permission]:
+        default =  [
+            Permission(
+                codename=f"manage_{self.app_key}",
+                name=f"Can manage {self.app_name}",
+            ),
+        ]
+
+        return [
+            *default,
+            *self.app_permissions,
+        ]

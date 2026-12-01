@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from django.db import models
-from django.contrib.auth.models import Permission
 from djangospice.db.models import BaseModel
 
 
@@ -99,30 +98,3 @@ class AppInstallation(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.app.key} {self.action} {self.version}"
-
-
-class AppPermission(BaseModel):
-    """Registry record connecting an app declaration to Django Permission."""
-    app = models.ForeignKey(
-        AppInstance,
-        on_delete=models.CASCADE,
-        related_name="permission_records",
-    )
-    permission = models.OneToOneField(
-        Permission,
-        on_delete=models.CASCADE,
-        related_name="app_permission",
-    )
- 
-    class Meta:
-        ordering = ("app__key", "permission__codename")
-        constraints = [
-            models.UniqueConstraint(
-                fields=("app", "permission"),
-                name="unique_app_permission",
-            ),
-        ]
-
-    @property
-    def qualified_name(self) -> str:
-        return f"{self.app.key}.{self.permission.codename}"

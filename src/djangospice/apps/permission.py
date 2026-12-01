@@ -1,69 +1,63 @@
-from __future__ import annotations
-
-from collections.abc import Iterable
-
-from django.contrib.auth.models import Permission as AuthPermission
-from django.contrib.contenttypes.models import ContentType
+from typing import Iterable
+from django.contrib.auth.models import Permission as DjangoPermission
 from django.db import transaction
 
-from djangospice.package.metadata import Permission
-from djangospice.apps.models import AppPermission
+from django.contrib.contenttypes.models import ContentType
+
+from djangospice.package import Permission
 
 
+class PermissionSync:
 
-APP_ACCESS = Permission(
-    codename="access_application",
-    name="Can access application",
-    description="Allows the user to access the application.",
-)
+    CONTENT_TYPE_MODEL = "djangospice_app"
 
+    @transaction.atomic
+    def sync(self, app_label: str, declarations: Iterable[Permission]) -> list[DjangoPermission]:
 
-class Synchronizer:
-    """Synchronize app-level declarations into Django's auth tables."""
+        declarations = list(declarations)
 
-    content_type_model = "__djangospice_app__"
+        desired = {
+            declaration.codename: declaration
+            for declaration in declarations
+        }
 
-    def sync(self, app, declarations: Iterable[Permission]):
-        desired = {APP_ACCESS.codename: APP_ACCESS}
-        desired.update({item.codename: item for item in declarations})
+        if len(desired) != len(declarations):
+            raise ValueError("Duplicate permission codenames are not allowed.")
+
 
         content_type, _ = ContentType.objects.get_or_create(
-            app_label=app.app_label,
-            model=self.content_type_model,
+            app_label=app_label,
+            model=self.CONTENT_TYPE_MODEL,
         )
 
-        with transaction.atomic():
-            records = []
-            for declaration in desired.values():
-                permission, _ = AuthPermission.objects.update_or_create(
-                    content_type=content_type,
-                    codename=declaration.codename,
-                    defaults={"name": declaration.name},
-                )
-                record, _ = AppPermission.objects.update_or_create(
-                    app=app,
-                    permission=permission,
-                )
-                records.append(record)
+        permissions = []
 
-            stale = AppPermission.objects.filter(app=app).exclude(
-                permission__codename__in=desired,
+        for declaration in desired.values():
+            permission, _ = DjangoPermission.objects.update_or_create(
+                content_type=content_type,
+                codename=declaration.codename,
+                defaults={
+                    "name": declaration.name,
+                },
             )
-            stale.delete()
 
-        return records
+            permissions.append(permission)
 
-    def remove(self, app) -> None:
-        records = AppPermission.objects.filter(app=app)
-        permission_ids = list(records.values_list("permission_id", flat=True))
-        records.delete()
-        AuthPermission.objects.filter(id__in=permission_ids).delete()
+        DjangoPermission.objects.filter(
+            content_type=content_type,
+        ).exclude(
+            codename__in=desired,
+        ).delete()
+
+        return permissions
+
+    @transaction.atomic
+    def remove(self, app_label: str) -> None:
 
         ContentType.objects.filter(
-            app_label=app.app_label,
-            model=self.content_type_model,
+            app_label=app_label,
+            model=self.CONTENT_TYPE_MODEL,
         ).delete()
-      
 
 
-permission_sync = Synchronizer()
+permission_sync = PermissionSync()

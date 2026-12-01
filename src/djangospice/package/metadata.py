@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Iterable, Mapping
 
+from .config import AppConfig
 from .dependency import Dependency
 from .permission import Permission
 
@@ -64,7 +65,7 @@ class Metadata:
         return self.key
 
     @classmethod
-    def from_config(cls, config: object) -> "Metadata":
+    def from_config(cls, config: AppConfig) -> "Metadata":
         """Build metadata from a AppConfig instance."""
         return cls(
             key=config.app_key,
@@ -79,7 +80,7 @@ class Metadata:
             url=config.app_url,
             homepage=config.app_homepage,
             dependencies=tuple(config.app_dependencies),
-            permissions=tuple(config.app_permissions),
+            permissions=config.get_permissions(),
         )
 
     @classmethod

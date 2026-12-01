@@ -80,19 +80,4 @@ class Migration(migrations.Migration):
             },
             bases=(djangospice.db.mixins.SerializesModels, models.Model),
         ),
-        migrations.CreateModel(
-            name='AppPermission',
-            fields=[
-                ('created', model_utils.fields.AutoCreatedField(default=django.utils.timezone.now, editable=False, verbose_name='created')),
-                ('modified', model_utils.fields.AutoLastModifiedField(default=django.utils.timezone.now, editable=False, verbose_name='modified')),
-                ('id', model_utils.fields.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ('app', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='permission_records', to='apps.appinstance')),
-                ('permission', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='app_permission', to='auth.permission')),
-            ],
-            options={
-                'ordering': ('app__key', 'permission__codename'),
-                'constraints': [models.UniqueConstraint(fields=('app', 'permission'), name='unique_app_permission')],
-            },
-            bases=(djangospice.db.mixins.SerializesModels, models.Model),
-        ),
     ]
