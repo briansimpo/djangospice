@@ -82,11 +82,7 @@ class ExportJob(Queueable, Reportable):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _resolve_path(
-        value: type | str,
-        expected_type: type,
-        argument: str,
-    ) -> str:
+    def _resolve_path(value: type | str, expected_type: type, argument: str) -> str:
         """Validate a class or normalize its import path."""
 
         if isinstance(value, str):
@@ -95,9 +91,7 @@ class ExportJob(Queueable, Reportable):
 
             return value
 
-        if not isinstance(value, type) or not issubclass(
-            value, expected_type
-        ):
+        if not isinstance(value, type) or not issubclass( value, expected_type):
             raise TypeError(
                 f"{argument} must be a valid "
                 f"{expected_type.__name__} class or import path."
