@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import importlib
 import logging
-
-from django.conf import settings
 
 from djangospice.package.module import Module
 
@@ -37,19 +34,6 @@ class ScheduleDiscovery:
 
         self._discovered: set[str] = set()
 
-    @staticmethod
-    def _configured_modules() -> tuple[str, ...]:
-
-        configured = getattr(
-            settings,
-            "DJANGOSPICE_SCHEDULE_MODULE",
-            (),
-        )
-
-        if isinstance(configured, str):
-            configured = (configured,)
-
-        return tuple(configured or ())
 
     @staticmethod
     def _namespace_for_module(module_path: str) -> str:
@@ -66,10 +50,7 @@ class ScheduleDiscovery:
         register = getattr(module, "register", None)
 
         if not callable(register):
-            raise ScheduleDiscoveryError(
-                f"{module.__name__!r} exists but does not "
-                "expose register(schedule)."
-            )
+            raise ScheduleDiscoveryError(f"{module.__name__!r} exists but does not expose register(schedule).")
 
         schedule = Schedule(namespace=namespace)
 
@@ -92,15 +73,11 @@ class ScheduleDiscovery:
 
         registered = []
 
-        # Discover scheduling modules from installed applications
-        # using Djangospice's official Module discovery mechanism.
         try:
             modules = Module.get_modules(self.MODULE_NAME)
 
         except Exception as exc:
-            raise ScheduleDiscoveryError(
-                "Failed discovering application scheduling modules."
-            ) from exc
+            raise ScheduleDiscoveryError("Failed discovering application scheduling modules.") from exc
 
         for module in modules:
 
@@ -119,36 +96,7 @@ class ScheduleDiscovery:
             self._discovered.add(module_path)
             registered.extend(definitions)
 
-        # Discover explicitly configured project modules.
-        for module_path in self._configured_modules():
-
-            if module_path in self._discovered:
-                continue
-
-            try:
-                module = importlib.import_module(module_path)
-
-            except Exception as exc:
-                raise ScheduleDiscoveryError(
-                    f"Failed importing configured scheduling "
-                    f"module {module_path!r}."
-                ) from exc
-
-            namespace = self._namespace_for_module(module_path)
-
-            definitions = self._register_module(
-                module,
-                namespace=namespace,
-            )
-
-            self._discovered.add(module_path)
-            registered.extend(definitions)
-
-        logger.info(
-            "Discovered %s scheduled task definitions.",
-            len(registered),
-        )
-
+        
         return tuple(registered)
 
 
