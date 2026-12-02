@@ -6,20 +6,21 @@ from . import frequencies
 from .definition import TaskDefinition
 from .exceptions import InvalidScheduleError
 from .expressions import validate_cron
+from .enums import ScheduleType
 
 
-def target_path(target: Any, kind: str) -> str:
-    if kind == "command":
-        return str(target)
+def target_path(schedule_target: Any, schedule_type: str) -> str:
+    if schedule_type == ScheduleType.COMMAND:
+        return str(schedule_target)
 
-    if isinstance(target, str):
-        return target
+    if isinstance(schedule_target, str):
+        return schedule_target
 
     obj = (
-        target
-        if isinstance(target, type)
-        else type(target) if kind == "job"
-        else target
+        schedule_target
+        if isinstance(schedule_target, type)
+        else type(schedule_target) if schedule_type == ScheduleType.JOB
+        else schedule_target
     )
 
     module = getattr(obj, "__module__", None)
@@ -46,16 +47,16 @@ class ScheduledTask:
 
     def __init__(
         self,
-        target: Any,
-        kind: str,
+        schedule_target: Any,
+        schedule_type: str,
         namespace: str = "default",
         task_id: str | None = None,
     ):
-        self.target = target
-        self.kind = kind
+        self.schedule_target = schedule_target
+        self.schedule_type = schedule_type
         self.namespace = namespace
 
-        self.task_id = task_id or target_path(target, kind)
+        self.task_id = task_id or target_path(schedule_target, schedule_type)
 
         self._name = self.task_id.rsplit(".", 1)[-1]
         self._description = ""
@@ -553,9 +554,9 @@ class ScheduledTask:
 
         return TaskDefinition(
             task_id=self.task_id,
-            target_kind=self.kind,
-            target=self.target,
-            target_ref=target_path(self.target, self.kind),
+            schedule_type=self.schedule_type,
+            schedule_target=self.schedule_target,
+            target_ref=target_path(self.schedule_target, self.schedule_type),
             expression=self.expression,
             name=self._name,
             description=self._description,

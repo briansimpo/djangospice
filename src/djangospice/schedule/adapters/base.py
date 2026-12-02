@@ -3,19 +3,20 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import ClassVar
 
+from ..enums import ScheduleType
 from ..definition import TaskDefinition
 from ..dispatch import DispatchContext, DispatchResult
 
 
-class TargetAdapter(ABC):
+class ScheduleTypeAdapter(ABC):
     """
-    Base class for scheduled target adapters.
+    Base class for scheduled adapters.
 
-    Each adapter handles one target type and translates a scheduled
+    Each adapter handles one type and translates a scheduled
     definition into an executable dispatch operation.
     """
 
-    target_kind: ClassVar[str]
+    schedule_type: ClassVar[ScheduleType]
 
     @abstractmethod
     def dispatch(self, definition: TaskDefinition, context: DispatchContext) -> DispatchResult:
@@ -32,13 +33,13 @@ class TargetAdapter(ABC):
         raise NotImplementedError
 
     def supports(self, definition: TaskDefinition) -> bool:
-        return definition.target_kind == self.target_kind
+        return definition.schedule_type == self.schedule_type
 
     def validate(self, definition: TaskDefinition) -> None:
 
         if not self.supports(definition):
             raise TypeError(
                 f"{self.__class__.__name__} cannot handle "
-                f"target kind '{definition.target_kind}'. "
-                f"Expected '{self.target_kind}'."
+                f"schedule type '{definition.schedule_type}'. "
+                f"Expected '{self.schedule_type}'."
             )

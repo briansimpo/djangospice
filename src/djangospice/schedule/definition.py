@@ -5,17 +5,16 @@ from typing import Any, Callable, Mapping
 from .exceptions import InvalidScheduleError
 from .expressions import validate_cron
 from .timezone import get_timezone
+from .enums import ScheduleType
 
 Condition = Callable[[], bool]
 
 
 @dataclass(frozen=True, slots=True)
 class TaskDefinition:
-    """Immutable description of a scheduled target; it does not execute the target."""
-
     task_id: str
-    target_kind: str
-    target: Any = field(repr=False, compare=False)
+    schedule_type: str
+    schedule_target: Any = field(repr=False, compare=False)
     target_ref: str
     expression: str
     name: str = ""
@@ -32,8 +31,8 @@ class TaskDefinition:
     def __post_init__(self) -> None:
         if not self.task_id or not isinstance(self.task_id, str):
             raise InvalidScheduleError("Scheduled task id must be a non-empty string.")
-        if self.target_kind not in {"job", "command", "call"}:
-            raise InvalidScheduleError(f"Unsupported scheduled target kind: {self.target_kind!r}")
+        if self.schedule_type not in {ScheduleType.JOB, ScheduleType.COMMAND, ScheduleType.CALL}:
+            raise InvalidScheduleError(f"Unsupported schedule type: {self.schedule_type!r}")
         object.__setattr__(self, "expression", validate_cron(self.expression))
         get_timezone(self.timezone)
         object.__setattr__(self, "conditions", tuple(self.conditions))

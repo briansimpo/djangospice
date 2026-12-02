@@ -2,6 +2,7 @@ from typing import Any
 
 from .exceptions import InvalidScheduleError
 from .task import ScheduledTask
+from .enums import ScheduleType
 
 
 class Schedule:
@@ -13,8 +14,8 @@ class Schedule:
         self.namespace = namespace
         self._tasks: list[ScheduledTask] = []
 
-    def job(self, target: Any, id: str | None = None, name: str | None = None) -> ScheduledTask:
-        task = ScheduledTask(target, "job", self.namespace, id)
+    def job(self, schedule_target: Any, id: str | None = None, name: str | None = None) -> ScheduledTask:
+        task = ScheduledTask(schedule_target, ScheduleType.JOB, self.namespace, id)
         if name:
             task.name_as(name)
         self._tasks.append(task)
@@ -23,7 +24,7 @@ class Schedule:
     def command(self, command: str, id: str | None = None, name: str | None = None) -> ScheduledTask:
         if not isinstance(command, str) or not command.strip():
             raise InvalidScheduleError("command() expects a non-empty command name.")
-        task = ScheduledTask(command.strip(), "command", self.namespace, id)
+        task = ScheduledTask(command.strip(), ScheduleType.COMMAND, self.namespace, id)
         if name:
             task.name_as(name)
         self._tasks.append(task)
@@ -32,7 +33,7 @@ class Schedule:
     def call(self, callback: Any, id: str | None = None, name: str | None = None) -> ScheduledTask:
         if not callable(callback) and not isinstance(callback, str):
             raise InvalidScheduleError("call() expects a callable or dotted import path.")
-        task = ScheduledTask(callback, "call", self.namespace, id)
+        task = ScheduledTask(callback, ScheduleType.CALL, self.namespace, id)
         if name:
             task.name_as(name)
         self._tasks.append(task)

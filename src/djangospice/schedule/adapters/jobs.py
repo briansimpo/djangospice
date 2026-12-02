@@ -1,37 +1,29 @@
+
 from __future__ import annotations
 
 from typing import Any
 
 from django.utils.module_loading import import_string
 
-from djangospice.queues.queue import Queue
-from djangospice.queues.queueable import Queueable
+from djangospice.queues import Queue, Queueable
 
+from ..enums import ScheduleType
 from ..definition import TaskDefinition
 from ..dispatch import DispatchContext, DispatchResult
-from .base import TargetAdapter
+from .base import ScheduleTypeAdapter
 
 
-class JobsAdapter(TargetAdapter):
+class JobAdapter(ScheduleTypeAdapter):
     """
     Dispatch scheduled jobs through Djangospice Queues.
 
-    The scheduler owns timing and occurrence evaluation.
-
-    The existing Jobs subsystem owns:
-        - Job persistence
-        - Job idempotency
-        - Celery dispatch
-        - Queue management
-        - Retries
-        - Worker lifecycle
     """
 
-    target_kind = "job"
+    schedule_type = ScheduleType.JOB
 
     def resolve_job_class(self, definition: TaskDefinition) -> type[Queueable]:
         """
-        Resolve the configured target into a Queueable class.
+        Resolve the configured job into a Queueable subclass.
 
         Supported targets:
             - Queueable subclass
@@ -39,16 +31,16 @@ class JobsAdapter(TargetAdapter):
             - Dotted Python import path
         """
 
-        target: Any = definition.target
+        schedule_target: Any = definition.schedule_target
 
-        if isinstance(target, Queueable):
-            job_class = type(target)
+        if isinstance(schedule_target, Queueable):
+            job_class = type(schedule_target)
 
-        elif isinstance(target, type):
-            job_class = target
+        elif isinstance(schedule_target, type):
+            job_class = schedule_target
 
-        elif isinstance(target, str):
-            resolved = import_string(target)
+        elif isinstance(schedule_target, str):
+            resolved = import_string(schedule_target)
 
             if isinstance(resolved, Queueable):
                 job_class = type(resolved)
@@ -57,15 +49,10 @@ class JobsAdapter(TargetAdapter):
 
         else:
             raise TypeError(
-                f"Scheduled job target {definition.target_ref!r} "
-                "must resolve to a Queueable class or instance."
-            )
+                f"Scheduled job {definition.target_ref!r} must resolve to a Queueable class or instance.")
 
         if (not isinstance(job_class, type) or not issubclass(job_class, Queueable)):
-            raise TypeError(
-                f"Scheduled job target {definition.target_ref!r} "
-                "is not a Queueable subclass."
-            )
+            raise TypeError(f"Scheduled job {definition.target_ref!r} is not a Queueable subclass.")
 
         return job_class
 
@@ -73,7 +60,8 @@ class JobsAdapter(TargetAdapter):
         """
         Construct a fresh Queueable instance.
 
-        The configured payload is passed to the Queueable constructor.
+        The immutable schedule payload is converted into a dictionary
+        before being passed as keyword arguments to the job constructor.
         """
 
         job_class = self.resolve_job_class(definition)
@@ -99,6 +87,7 @@ class JobsAdapter(TargetAdapter):
         return job
 
     def dispatch(self, definition: TaskDefinition, context: DispatchContext) -> DispatchResult:
+        """Dispatch a scheduled job through Djangospice Queues."""
 
         self.validate(definition)
 
@@ -117,5 +106,3 @@ class JobsAdapter(TargetAdapter):
             handle=handle,
             reason="queued",
         )
-
-

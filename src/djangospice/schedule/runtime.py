@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from threading import RLock
 
-from .adapters import CallablesAdapter
-from .adapters import CommandsAdapter
-from .adapters import JobsAdapter
+from .adapters import CallableAdapter
+from .adapters import CommandAdapter
+from .adapters import JobAdapter
 from .adapters import AdapterRegistry
 from .dispatcher import SchedulerDispatcher
 from .discovery import ScheduleDiscovery
@@ -34,7 +34,7 @@ def get_schedule_registry() -> ScheduleRegistry:
 
 
 def get_adapter_registry() -> AdapterRegistry:
-    """Return the process-wide scheduled target adapter registry."""
+    """Return the process-wide schedule type adapter registry."""
 
     global _adapter_registry
 
@@ -42,9 +42,9 @@ def get_adapter_registry() -> AdapterRegistry:
         if _adapter_registry is None:
             registry = AdapterRegistry()
 
-            registry.register(JobsAdapter())
-            registry.register(CommandsAdapter())
-            registry.register(CallablesAdapter())
+            registry.register(JobAdapter())
+            registry.register(CommandAdapter())
+            registry.register(CallableAdapter())
 
             _adapter_registry = registry
 

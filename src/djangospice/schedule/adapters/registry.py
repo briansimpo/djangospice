@@ -1,4 +1,4 @@
-from .base import TargetAdapter
+from .base import ScheduleTypeAdapter
 
 
 class AdapterRegistry:
@@ -7,39 +7,39 @@ class AdapterRegistry:
     """
 
     def __init__(self):
-        self._adapters: dict[str, TargetAdapter] = {}
+        self._adapters: dict[str, ScheduleTypeAdapter] = {}
 
-    def register(self, adapter: TargetAdapter, *, replace: bool = False) -> None:
+    def register(self, adapter: ScheduleTypeAdapter, *, replace: bool = False) -> None:
 
-        target_kind = adapter.target_kind
+        schedule_type = adapter.schedule_type
 
-        if not target_kind:
+        if not schedule_type:
             raise ValueError(
-                "Adapter target_kind cannot be empty."
+                "Adapter schedule_type cannot be empty."
             )
 
-        if target_kind in self._adapters and not replace:
+        if schedule_type in self._adapters and not replace:
             raise ValueError(
-                f"An adapter for '{target_kind}' is already registered."
+                f"An adapter for '{schedule_type}' is already registered."
             )
 
-        self._adapters[target_kind] = adapter
+        self._adapters[schedule_type] = adapter
 
-    def unregister(self, target_kind: str) -> None:
-        self._adapters.pop(target_kind, None)
+    def unregister(self, schedule_type: str) -> None:
+        self._adapters.pop(schedule_type, None)
 
-    def get(self, target_kind: str) -> TargetAdapter:
+    def get(self, schedule_type: str) -> ScheduleTypeAdapter:
 
         try:
-            return self._adapters[target_kind]
+            return self._adapters[schedule_type]
         except KeyError:
             raise LookupError(
-                f"No scheduled target adapter registered "
-                f"for '{target_kind}'."
+                f"No schedule type adapter registered "
+                f"for '{schedule_type}'."
             ) from None
 
-    def has(self, target_kind: str) -> bool:
-        return target_kind in self._adapters
+    def has(self, schedule_type: str) -> bool:
+        return schedule_type in self._adapters
 
     def kinds(self) -> tuple[str, ...]:
         return tuple(self._adapters.keys())

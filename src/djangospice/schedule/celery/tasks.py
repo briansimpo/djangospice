@@ -14,11 +14,6 @@ def dispatch_scheduled_tasks():
 
     Celery Beat periodically invokes this task.
 
-    The SchedulerDispatcher:
-        - Evaluates registered schedules.
-        - Finds due tasks.
-        - Resolves their target adapters.
-        - Dispatches due occurrences.
     """
 
     from djangospice.schedule.runtime import get_scheduler_dispatcher
@@ -27,22 +22,22 @@ def dispatch_scheduled_tasks():
 
     report = dispatcher.dispatch()
 
-    logger.info(
-        "Scheduler cycle completed: evaluated=%s due=%s "
-        "dispatched=%s skipped=%s failed=%s",
-        report.evaluated,
-        report.due,
-        report.dispatched,
-        report.skipped,
-        report.failed,
-    )
+    # logger.info(
+    #     "Scheduler cycle completed: evaluated=%s due=%s "
+    #     "dispatched=%s skipped=%s failed=%s",
+    #     report.evaluated,
+    #     report.due,
+    #     report.dispatched,
+    #     report.skipped,
+    #     report.failed,
+    # )
 
-    return {
-        "evaluated": report.evaluated,
-        "due": report.due,
-        "dispatched": report.dispatched,
-        "skipped": report.skipped,
-        "failed": report.failed,
-    }
+    # return {
+    #     "evaluated": report.evaluated,
+    #     "due": report.due,
+    #     "dispatched": report.dispatched,
+    #     "skipped": report.skipped,
+    #     "failed": report.failed,
+    # }
 
 

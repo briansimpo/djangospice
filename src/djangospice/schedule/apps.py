@@ -1,5 +1,7 @@
 import logging
 
+from django.conf import settings
+
 from djangospice.package import AppConfig
 
 logger = logging.getLogger(__name__)
@@ -9,14 +11,12 @@ class ScheduleConfig(AppConfig):
     name = "djangospice.schedule"
 
     def ready(self):
-        """
-        Initialize Djangospice Scheduler after Django loads applications.
-        """
-
+        
         from .runtime import initialize_scheduler
 
         try:
             initialize_scheduler()
+            self._register_celery_beat()
 
         except Exception:
             logger.exception(
@@ -24,18 +24,25 @@ class ScheduleConfig(AppConfig):
             )
             raise
 
-        self._register_celery_beat()
-
         logger.info("Djangospice Scheduler initialized.")
 
     @staticmethod
     def _register_celery_beat():
-        """
-        Register the scheduler heartbeat with Celery Beat.
-        """
+        from .celery.beat import register_scheduler_beat
 
-        interval = 60
+        interval = getattr(
+            settings,
+            "DJANGOSPICE_SCHEDULER_INTERVAL",
+            60,
+        )
 
-        from .celery import register_scheduler_beat
+        queue = getattr(
+            settings,
+            "DJANGOSPICE_SCHEDULER_QUEUE",
+            "celery",
+        )
 
-        register_scheduler_beat(interval=interval)
+        register_scheduler_beat(
+            interval=interval,
+            queue=queue,
+        )

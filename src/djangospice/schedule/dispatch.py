@@ -22,7 +22,7 @@ class DispatchContext:
     task_key: str
     task_id: str
     namespace: str
-    target_kind: str
+    schedule_type: str
 
     @classmethod
     def for_occurrence(cls, definition: TaskDefinition, scheduled_at: datetime) -> "DispatchContext":
@@ -55,7 +55,7 @@ class DispatchContext:
             task_key=definition.key,
             task_id=definition.task_id,
             namespace=definition.namespace,
-            target_kind=definition.target_kind,
+            schedule_type=definition.schedule_type,
         )
 
 

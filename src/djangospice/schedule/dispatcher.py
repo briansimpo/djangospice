@@ -1,12 +1,20 @@
+
 from __future__ import annotations
 
 import logging
 from datetime import datetime
 from typing import Any
 
-from .dispatch import DispatchContext, DispatchResult, DispatchFailure, DispatchReport
-from .definition import TaskDefinition
+from django.utils import timezone as django_timezone
+
 from .adapters import AdapterRegistry
+from .definition import TaskDefinition
+from .dispatch import (
+    DispatchContext,
+    DispatchFailure,
+    DispatchReport,
+    DispatchResult,
+)
 from .registry import ScheduleRegistry
 from .runner import ScheduleRunner
 
@@ -14,58 +22,64 @@ from .runner import ScheduleRunner
 logger = logging.getLogger(__name__)
 
 
-
 class SchedulerDispatcher:
     """
-    Evaluates scheduled task definitions and dispatches due tasks.
+    Evaluates scheduled task definitions and dispatches eligible tasks.
 
-    The dispatcher is deliberately independent of Celery. Celery Beat
-    will invoke the scheduler through the integration layer.
+    The dispatcher is independent of Celery. Celery Beat invokes it
+    through the scheduler integration layer.
     """
 
-    def __init__(
-        self,
-        *,
-        registry: ScheduleRegistry | None = None,
-        adapters: AdapterRegistry | None = None,
-        continue_on_error: bool = True,
-    ):
-        self.registry = registry or ScheduleRegistry()
-        self.adapters = adapters or AdapterRegistry()
+    def __init__(self, *, registry: ScheduleRegistry | None = None, adapters: AdapterRegistry | None = None, continue_on_error: bool = True):
+        self.registry = (
+            registry if registry is not None else ScheduleRegistry()
+        )
+
+        self.adapters = (
+            adapters if adapters is not None else AdapterRegistry()
+        )
+
         self.continue_on_error = continue_on_error
 
         self.runner = ScheduleRunner(self.registry)
 
-    def register_adapter(self, adapter: Any, *, replace: bool = False):
+    def register_adapter(self, adapter: Any, *, replace: bool = False) -> None:
         self.adapters.register(adapter, replace=replace)
 
-    def unregister_adapter(self, target_kind: str) -> None:
-        self.adapters.unregister(target_kind)
+    def unregister_adapter(self, schedule_type: str) -> None:
+        self.adapters.unregister(schedule_type)
 
     def dispatch(self, now: datetime | None = None) -> DispatchReport:
-        """
-        Evaluate and dispatch all due scheduled tasks.
+        evaluated_at = now or django_timezone.now()
 
-        Args:
-            now: Optional timezone-aware evaluation datetime.
+        if evaluated_at.tzinfo is None:
+            raise ValueError(
+                "SchedulerDispatcher requires a timezone-aware datetime."
+            )
 
-        Returns:
-            SchedulerDispatchReport containing dispatch results.
-        """
+        # Evaluate all registered definitions against the same instant.
+        evaluations = self.runner.evaluate(evaluated_at)
 
-        evaluation = self.runner.evaluate(now)
-
-        report = DispatchReport(
-            evaluated_at=evaluation.evaluated_at,
-            evaluated=len(evaluation.tasks),
-            due=len(evaluation.due),
+        # Only definitions that are both due and eligible are dispatched.
+        due_evaluations = tuple(
+            evaluation
+            for evaluation in evaluations
+            if evaluation.due and evaluation.eligible
         )
 
-        for definition in evaluation.due:
+        report = DispatchReport(
+            evaluated_at=evaluated_at,
+            evaluated=len(evaluations),
+            due=len(due_evaluations),
+        )
+
+        for evaluation in due_evaluations:
+            definition = evaluation.definition
+
             try:
                 result = self._dispatch_definition(
-                    definition,
-                    evaluation.evaluated_at,
+                    definition=definition,
+                    scheduled_at=evaluated_at,
                 )
 
                 if result is None:
@@ -85,26 +99,26 @@ class SchedulerDispatcher:
                 try:
                     context = DispatchContext.for_occurrence(
                         definition,
-                        evaluation.evaluated_at,
+                        evaluated_at,
                     )
                 except Exception:
                     logger.exception(
-                        "Could not create dispatch context for %s",
+                        "Could not create dispatch context for schedule '%s'.",
                         definition.key,
                     )
 
-                report.failures.append(
-                    DispatchFailure(
-                        task_key=definition.key,
-                        occurrence_key=(
-                            context.occurrence_key if context else None
-                        ),
-                        exception=exc,
-                    )
+                failure = DispatchFailure(
+                    task_key=definition.key,
+                    occurrence_key=(
+                        context.occurrence_key if context else None
+                    ),
+                    exception=exc,
                 )
 
+                report.failures.append(failure)
+
                 logger.exception(
-                    "Failed to dispatch scheduled task '%s'",
+                    "Failed to dispatch scheduled task '%s'.",
                     definition.key,
                 )
 
@@ -113,7 +127,10 @@ class SchedulerDispatcher:
 
         return report
 
-    def _dispatch_definition(self, definition: TaskDefinition, scheduled_at: datetime) -> DispatchResult | None:
+    def _dispatch_definition(self,*, definition: TaskDefinition, scheduled_at: datetime) -> DispatchResult | None:
+        """
+        Dispatch one scheduled definition through its registered adapter.
+        """
 
         if not definition.enabled:
             return None
@@ -123,7 +140,7 @@ class SchedulerDispatcher:
             scheduled_at,
         )
 
-        adapter = self.adapters.get(definition.target_kind)
+        adapter = self.adapters.get(definition.schedule_type)
 
         adapter.validate(definition)
 
@@ -131,5 +148,3 @@ class SchedulerDispatcher:
             definition,
             context,
         )
-
-
