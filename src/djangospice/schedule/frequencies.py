@@ -25,13 +25,7 @@ _WEEKDAY_TO_CRON = {
 # Validation
 # ---------------------------------------------------------------------------
 
-def _integer(
-    value: int,
-    *,
-    minimum: int,
-    maximum: int,
-    name: str,
-) -> int:
+def _integer(value: int,*, minimum: int, maximum: int, name: str) -> int:
     if type(value) is not int or not minimum <= value <= maximum:
         raise InvalidScheduleError(
             f"{name} must be an integer between {minimum} and {maximum}."
@@ -85,12 +79,7 @@ def _weekday(value: int) -> int:
     )
 
 
-def _interval(
-    value: int,
-    *,
-    maximum: int,
-    name: str,
-) -> int:
+def _interval(value: int, *, maximum: int, name: str) -> int:
     return _integer(
         value,
         minimum=1,
@@ -139,10 +128,7 @@ def _clock(value: str | time) -> tuple[int, int]:
     return parsed.hour, parsed.minute
 
 
-def _hours(
-    first: int,
-    second: int,
-) -> tuple[int, int]:
+def _hours(first: int, second: int) -> tuple[int, int]:
     first = _hour(first)
     second = _hour(second)
 
@@ -173,13 +159,7 @@ def _calendar_date(month: int, day: int) -> None:
         )
 
 
-def _days(
-    values: Sequence[int],
-    *,
-    minimum: int,
-    maximum: int,
-    name: str,
-) -> tuple[int, ...]:
+def _days(values: Sequence[int], *, minimum: int, maximum: int, name: str) -> tuple[int, ...]:
     if isinstance(values, (str, bytes)) or not isinstance(values, Sequence):
         raise InvalidScheduleError(
             f"{name} must be a sequence of integers."
@@ -286,10 +266,7 @@ def hourly_at(minute: int = 0) -> str:
     return _expression(f"{minute} * * * *")
 
 
-def every_hours(
-    interval: int,
-    minute: int = 0,
-) -> str:
+def every_hours(interval: int, minute: int = 0) -> str:
     """Run every N hours at a specified minute."""
     interval = _interval(
         interval,
@@ -347,19 +324,12 @@ def daily_at(value: str | time = "00:00") -> str:
     return _at(hour, minute)
 
 
-def twice_daily(
-    first_hour: int,
-    second_hour: int,
-) -> str:
+def twice_daily(first_hour: int, second_hour: int) -> str:
     """Run twice daily at the specified hours."""
     return twice_daily_at(first_hour, second_hour)
 
 
-def twice_daily_at(
-    first_hour: int,
-    second_hour: int,
-    minute: int = 0,
-) -> str:
+def twice_daily_at(first_hour: int, second_hour: int, minute: int = 0) -> str:
     """Run twice daily at specified hours and minute."""
     first_hour, second_hour = _hours(
         first_hour,
@@ -381,10 +351,7 @@ def weekly(value: str | time = "00:00") -> str:
     return weekly_on(6, value)
 
 
-def weekly_on(
-    day: int,
-    value: str | time = "00:00",
-) -> str:
+def weekly_on(day: int, value: str | time = "00:00") -> str:
     """
     Run on a specified weekday.
 
@@ -408,10 +375,7 @@ def weekly_on(
     )
 
 
-def days_of_week(
-    days: Sequence[int],
-    value: str | time = "00:00",
-) -> str:
+def days_of_week(days: Sequence[int], value: str | time = "00:00") -> str:
     """Run on selected weekdays."""
     validated = _days(
         days,
@@ -481,10 +445,7 @@ def monthly(value: str | time = "00:00") -> str:
     return monthly_on(1, value)
 
 
-def monthly_on(
-    day: int,
-    value: str | time = "00:00",
-) -> str:
+def monthly_on(day: int, value: str | time = "00:00") -> str:
     """Run on a specified day of every month."""
     day = _day(day)
     hour, minute = _clock(value)
@@ -494,11 +455,7 @@ def monthly_on(
     )
 
 
-def twice_monthly(
-    first: int = 1,
-    second: int = 16,
-    value: str | time = "00:00",
-) -> str:
+def twice_monthly(first: int = 1, second: int = 16, value: str | time = "00:00") -> str:
     """Run twice per month on two specified days."""
     first = _day(first)
     second = _day(second)
@@ -515,10 +472,7 @@ def twice_monthly(
     )
 
 
-def days_of_month(
-    days: Sequence[int],
-    value: str | time = "00:00",
-) -> str:
+def days_of_month(days: Sequence[int], value: str | time = "00:00") -> str:
     """Run on selected days of every month."""
     validated = _days(
         days,
@@ -536,14 +490,9 @@ def days_of_month(
     )
 
 
-def last_day_of_month(
-    value: str | time = "00:00",
-) -> str:
+def last_day_of_month(value: str | time = "00:00") -> str:
     """
     Run on the last calendar day of every month.
-
-    Requires croniter/parser support for the L
-    day-of-month extension.
     """
     hour, minute = _clock(value)
 
@@ -561,10 +510,7 @@ def quarterly(value: str | time = "00:00") -> str:
     return quarterly_on(1, value)
 
 
-def quarterly_on(
-    day: int = 1,
-    value: str | time = "00:00",
-) -> str:
+def quarterly_on(day: int = 1,value: str | time = "00:00") -> str:
     """Run on a specified day of each calendar quarter."""
     day = _day(day)
     hour, minute = _clock(value)
@@ -583,11 +529,7 @@ def yearly(value: str | time = "00:00") -> str:
     return yearly_on(1, 1, value)
 
 
-def yearly_on(
-    month: int = 1,
-    day: int = 1,
-    value: str | time = "00:00",
-) -> str:
+def yearly_on(month: int = 1, day: int = 1, value: str | time = "00:00") -> str:
     """Run annually on a specified month and day."""
     month = _month(month)
     day = _day(day)
