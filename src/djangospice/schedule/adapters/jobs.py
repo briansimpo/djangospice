@@ -9,10 +9,10 @@ from djangospice.queues.queueable import Queueable
 
 from ..definition import TaskDefinition
 from ..dispatch import DispatchContext, DispatchResult
-from .base import BaseScheduledTargetAdapter
+from .base import ScheduledTargetAdapter
 
 
-class JobsScheduledTargetAdapter(BaseScheduledTargetAdapter):
+class JobsScheduledTargetAdapter(ScheduledTargetAdapter):
     """
     Dispatch scheduled jobs through Djangospice Queues.
 
@@ -104,8 +104,6 @@ class JobsScheduledTargetAdapter(BaseScheduledTargetAdapter):
 
         job = self.build_job(definition)
 
-        # Always dispatch through the existing Djangospice Queue API.
-        # Do not call Celery or JobDispatcher directly.
         handle = Queue.push(
             job,
             queue=definition.queue,

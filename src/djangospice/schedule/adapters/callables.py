@@ -6,10 +6,10 @@ from django.utils.module_loading import import_string
 
 from ..definition import TaskDefinition
 from ..dispatch import DispatchContext, DispatchResult
-from .base import BaseScheduledTargetAdapter
+from .base import ScheduledTargetAdapter
 
 
-class CallablesScheduledTargetAdapter(BaseScheduledTargetAdapter):
+class CallablesScheduledTargetAdapter(ScheduledTargetAdapter):
     """
     Execute scheduled Python callables.
 

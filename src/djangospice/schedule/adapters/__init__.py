@@ -1,11 +1,11 @@
-from .base import BaseScheduledTargetAdapter
+from .base import ScheduledTargetAdapter
 from .jobs import JobsScheduledTargetAdapter
 from .commands import CommandsScheduledTargetAdapter
 from .callables import CallablesScheduledTargetAdapter
 
 
 __all__ = [
-    "BaseScheduledTargetAdapter",
+    "ScheduledTargetAdapter",
     "JobsScheduledTargetAdapter",
     "CommandsScheduledTargetAdapter",
     "CallablesScheduledTargetAdapter",

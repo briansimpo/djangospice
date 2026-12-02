@@ -6,10 +6,10 @@ from django.core.management import call_command
 
 from ..definition import TaskDefinition
 from ..dispatch import DispatchContext, DispatchResult
-from .base import BaseScheduledTargetAdapter
+from .base import ScheduledTargetAdapter
 
 
-class CommandsScheduledTargetAdapter(BaseScheduledTargetAdapter):
+class CommandsScheduledTargetAdapter(ScheduledTargetAdapter):
     """
     Execute scheduled Django management commands.
 
@@ -76,8 +76,6 @@ class CommandsScheduledTargetAdapter(BaseScheduledTargetAdapter):
         command = self.resolve_command(definition)
         args, options = self.build_arguments(definition)
 
-        # Phase 2 executes commands synchronously.
-        # A later adapter can support queue-backed command execution.
         call_command(command, *args, **options)
 
         return DispatchResult(
