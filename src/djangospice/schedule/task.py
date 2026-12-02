@@ -436,9 +436,6 @@ class ScheduledTask:
             )
         )
 
-    # ------------------------------------------------------------------
-    # Laravel-style time alias
-    # ------------------------------------------------------------------
 
     def at(self, value: str | time):
         return self.daily_at(value)
@@ -537,10 +534,6 @@ class ScheduledTask:
     def disable(self):
         self.is_enabled = False
         return self
-
-    # ------------------------------------------------------------------
-    # Laravel-style aliases
-    # ------------------------------------------------------------------
 
     def set_name(self, value: str):
         return self.name(value)
