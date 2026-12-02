@@ -1,6 +1,6 @@
 import logging
 
-from djangospice.queues.queueable import Queueable
+from djangospice.queues import Queueable
 
 from .enums import DeliveryStatus
 from .models import Notification
