@@ -5,7 +5,7 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models, transaction
 from django.db.models import QuerySet
 
-from .base import Notification
+from .notification import Notification
 from .models import Notification as NotificationModel
 from .models import NotificationDelivery
 from .builder import NotificationBuilder

@@ -18,21 +18,15 @@ class Registry:
         return ClassIdentity.from_class(exec_klass).to_string()
 
     @classmethod
+    def can_register(cls, exec_klass: type[Executable]):
+        return getattr(exec_klass, "__executable__", False)
+
+    @classmethod
     def register(cls, exec_klass: type[Executable]) -> type[Executable]:
         """Register a Executable class."""
 
-        if not isinstance(exec_klass, type) or not issubclass(exec_klass, Executable):
-            raise TypeError("Expected a Executable subclass.")
-
-        if not exec_klass.class_name:
-            raise ImproperlyConfigured(
-                f"{exec_klass.__qualname__} must define a name."
-            )
-
-        if not exec_klass.app_name:
-            raise ImproperlyConfigured(
-                f"{exec_klass.__qualname__} must define an app_name."
-            )
+        if not cls.can_register(exec_klass):
+            return
 
         key = cls.get_key(exec_klass)
 

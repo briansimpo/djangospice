@@ -1,4 +1,4 @@
-from .base import Message
+from .base import Message, HasActions, HasAttachments
 from .database import DatabaseMessage
 from .discord import DiscordMessage
 from .mail import MailMessage
@@ -18,5 +18,7 @@ __all__ = [
     "SlackMessage", 
     "SmsMessage", 
     "TelegramMessage", 
-    "WhatsAppMessage"
+    "WhatsAppMessage",
+    "HasActions",
+    "HasAttachments"
 ]

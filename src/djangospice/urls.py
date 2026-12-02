@@ -1,12 +1,12 @@
-from django.urls import path
+from django.urls import include, path
 
 from djangospice.package.routing import Routing
 from djangospice.socket.consumers import DefaultConsumer
 
 
+
 def http_urlpatterns():
-    urlpatterns = Routing.build_urlpatterns()
-    return urlpatterns, None, None
+    return include(Routing.build_urlpatterns())
 
 
 def websocket_urlpatterns():

@@ -21,11 +21,11 @@ class Executable:
 
     Initialization is independent of other classes in the MRO.
     """
+    __executable__ = True
 
     suffix: ClassVar[str | None] = None
     app_name: ClassVar[str | None] = None
     class_name: ClassVar[str | None] = None
-    namespace: ClassVar[str | None] = None
     title: ClassVar[str | None] = None
 
     enabled: ClassVar[bool] = True

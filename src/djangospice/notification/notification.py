@@ -1,8 +1,4 @@
 from functools import cached_property
-from typing import Any
-
-from djangospice.exec.executable import Executable
-from djangospice.utils import safe_reverse
 
 from .enums import (
     Channel,
@@ -20,10 +16,8 @@ from .messages import (
     WhatsAppMessage,
 )
 
-from .apps import namespace
 
-
-class Notification(Executable):
+class Notification:
     """
     Base business notification.
 
@@ -32,41 +26,14 @@ class Notification(Executable):
 
     """
     suffix = "Notification"
-    namespace = namespace
     level: NotificationLevel = NotificationLevel.INFO
     category: str | None = None
-    queue: str = "default"
-    required: bool = True
-    priority: int = 0
 
 
-    def __init__(self, **kwargs: Any) -> None:
-        action = kwargs.pop("action", None)
-        model = kwargs.pop("model", None)
-       
-        super().__init__(**kwargs)
-        
-        from djangospice.notification.models import Notification
-       
-        self.notification: Notification | None = model
-        self.action = action
-                
-        
     @cached_property
     def type(self) -> str:
         return f"{self.__class__.__module__}.{self.__class__.__name__}"
 
-    @property
-    def action_id(self):
-        return f"{self.action}_{self.notification.pk}"
-
-    def action_completed(self):
-        try:
-            action = self.notification.actions.filter(key=self.action_id).first()
-            if action is not None:
-                action.mark_as_completed(self.user)
-        except Exception:
-            pass
 
     def channels(self, user) -> tuple[Channel, ...]:
         """
@@ -161,12 +128,4 @@ class Notification(Executable):
         """Build a Telegram message payload."""
         return None
 
-    def dispatch_url(self):
-        return safe_reverse(
-            view_name="notification_view",
-            app_name=self.namespace,
-            kwargs={
-                "app_name": self.identity.app_name,
-                "class_name": self.identity.class_name,
-            },
-        )
+  

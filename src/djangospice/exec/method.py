@@ -96,13 +96,7 @@ class Metadata:
 class Method:
     """A class method bound to one HTTP method."""
 
-    def __init__(
-        self,
-        func: Callable | None = None,
-        *,
-        method: str = "GET",
-        **attributes: Any,
-    ) -> None:
+    def __init__(self, func: Callable | None = None, *, method: str = "GET", **attributes: Any) -> None:
 
         self.func = None
         self.name: str | None = None
@@ -139,15 +133,15 @@ class Method:
 
         return instance.get_method_url(self.name)
 
-    def execute(
-        self,
-        executable,
-        request,
-        *args: Any,
-        **kwargs: Any,
-    ):
+    def can_execute(self, executable):
+        return getattr(executable, "__executable__", False)
+
+    def execute(self, executable, request, *args: Any, **kwargs: Any):
         from django.http import HttpResponseNotAllowed
 
+        if not self.can_execute(executable):
+            return
+        
         if request.method.upper() != self.method:
             return HttpResponseNotAllowed([self.method])
 

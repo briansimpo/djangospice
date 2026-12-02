@@ -3,8 +3,11 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
+from djangospice.exec.action import Action
 
-from .base import Notification
+from .messages import HasActions
+from .actionable import Actionable
+from .notification import Notification
 from .models import Notification as NotificationModel
 from .models import NotificationAction
 
@@ -28,6 +31,7 @@ class NotificationBuilder:
             )
             if key != "notification_id"
         ]
+
         query.append(("notification_id", str(notification_id)))
 
         return urlunsplit((
@@ -48,6 +52,7 @@ class NotificationBuilder:
         for action in actions:
             if action.name in seen:
                 duplicates.add(action.name)
+
             seen.add(action.name)
 
         if duplicates:
@@ -59,11 +64,13 @@ class NotificationBuilder:
             })
 
     @classmethod
-    @transaction.atomic
-    def build(cls, user: AbstractUser, notification: Notification, actor: models.Model | None = None, target: models.Model | None = None) -> NotificationModel:
-        """Persist a notification and its associated actions."""
+    def _resolve_actions(cls, notification: Notification, message: HasActions) -> list[Action]:
+        """
+        Resolve notification actions when the notification is actionable.
+        """
 
-        message = notification.to_database(user)
+        if not isinstance(notification, Actionable):
+            return []
 
         actions = [
             *notification.get_actions(),
@@ -72,13 +79,29 @@ class NotificationBuilder:
 
         cls._validate_actions(actions)
 
+        return actions
+
+    @classmethod
+    @transaction.atomic
+    def build(cls, user: AbstractUser, notification: Notification, actor: models.Model | None = None, target: models.Model | None = None) -> NotificationModel:
+        """Persist a notification and its associated actions."""
+
+        message = notification.to_database(user)
+
+        # Resolve actions only for actionable notifications.
+        actions = cls._resolve_actions(notification, message)
+
         instance = NotificationModel.objects.create(
             recipient=user,
             actor=actor if actor is not None else user,
             target=target,
             verb=message.title,
             description=message.body,
-            level=getattr(notification.level, "value", notification.level),
+            level=getattr(
+                notification.level,
+                "value",
+                notification.level,
+            ),
             data={
                 "type": notification.type,
                 "category": notification.category,
@@ -90,23 +113,24 @@ class NotificationBuilder:
             },
         )
 
-        NotificationAction.objects.bulk_create([
-            NotificationAction(
-                notification=instance,
-                key=f"{action.name}_{instance.pk}",
-                name=action.name,
-                url=cls._append_notification_id(
-                    action.url,
-                    instance.pk,
-                ),
-                label=action.label,
-                icon=action.icon or "",
-                method=action.method,
-                style=action.style,
-                status=action.status,
-                attributes=action.attributes,
-            )
-            for action in actions
-        ])
+        if actions:
+            NotificationAction.objects.bulk_create([
+                NotificationAction(
+                    notification=instance,
+                    key=f"{action.name}_{instance.pk}",
+                    name=action.name,
+                    url=cls._append_notification_id(
+                        action.url,
+                        instance.pk,
+                    ),
+                    label=action.label,
+                    icon=action.icon or "",
+                    method=action.method,
+                    style=action.style,
+                    status=action.status,
+                    attributes=action.attributes,
+                )
+                for action in actions
+            ])
 
         return instance
