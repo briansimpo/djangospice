@@ -1,54 +1,133 @@
 import logging
-from typing import Any
-from django.db import transaction
 
-from djangospice.notification.enums import Channel
-from djangospice.notification.models import  NotificationDelivery
+from django.db import transaction
+from django.utils import timezone
 from djangospice.notification.channels import NotificationChannel
 from djangospice.notification.conf import NOTIFICATION_CHANNELS
+from djangospice.notification.enums import DeliveryStatus
+from djangospice.notification.models import NotificationDelivery
+
 
 logger = logging.getLogger(__name__)
 
 
 class DeliveryService:
     """
-    Executes notification deliveries and manages delivery lifecycle,
-    bridging the database state with domain events.
+    Handles notification delivery through individual channels.
     """
 
-    @classmethod
-    def process(cls, delivery_id: Any) -> None:
-        # Lock delivery row to prevent race conditions from task retries
-        with transaction.atomic():
-            delivery = (
-                NotificationDelivery.objects.select_for_update()
-                .select_related("notification__recipient")
-                .get(pk=delivery_id)
+    def deliver(self, delivery: NotificationDelivery) -> bool:
+        """
+        Execute a notification delivery.
+
+        Returns:
+            bool: True if delivery was successful, False otherwise.
+        """
+
+        # Resolve provider.
+        provider_cls = NOTIFICATION_CHANNELS.get(delivery.channel)
+
+        if (not isinstance(provider_cls, type) or not issubclass(provider_cls, NotificationChannel)):
+            error = (
+                f"No valid provider configured for channel "
+                f"'{delivery.channel}'."
             )
 
-            # Idempotency check
-            if delivery.is_sent() or delivery.is_processing():
-                return
-            
-            provider_cls = NOTIFICATION_CHANNELS.get(Channel(delivery.channel))
-            if provider_cls is None:
-                raise RuntimeError(f"No provider registered for '{delivery.channel}'.")
+            logger.error(error)
+            self._mark_failed(delivery, error)
+            return False
 
-            delivery.mark_processing()
-
-        # Outside transaction: network I/O starts here
+        # Claim delivery.
         try:
-            if issubclass(provider_cls, NotificationChannel):
-                provider = provider_cls()
-                response = provider.send(
-                    user=delivery.notification.recipient,
-                    notification=delivery.notification
-                )
-                delivery.mark_sent(metadata=response)
+            self._claim(delivery)
 
-        except Exception as ex:
-            logger.exception("Notification delivery %s failed.", delivery.pk)
-            delivery.mark_failed(error=ex)
-            
-            # Let Celery/Broker handle the retry backoff
-            raise
+        except ValueError:
+            logger.info(
+                "Delivery %s is not eligible for processing.",
+                delivery.pk,
+            )
+            return False
+
+        try:
+            provider = provider_cls()
+
+            notification = delivery.notification
+
+            result = provider.send(
+                user=notification.recipient,
+                notification=notification,
+            )
+
+            metadata = (
+                result if isinstance(result, dict) else None
+            )
+
+            delivery.mark_sent(metadata=metadata)
+
+            logger.info(
+                "Notification delivery %s sent through %s.",
+                delivery.pk,
+                delivery.channel,
+            )
+
+            return True
+
+        except Exception as exc:
+            logger.exception(
+                "Notification delivery %s failed through %s.",
+                delivery.pk,
+                delivery.channel,
+            )
+
+            self._mark_failed(delivery, exc)
+            return False
+
+    def _claim(self, delivery: NotificationDelivery) -> None:
+        """
+        Atomically claim a delivery for processing.
+        """
+
+        with transaction.atomic():
+            record = (
+                NotificationDelivery.objects
+                .select_for_update()
+                .get(pk=delivery.pk)
+            )
+
+            if record.status == DeliveryStatus.FAILED:
+                if not record.can_retry():
+                    raise ValueError("Maximum attempts exceeded.")
+
+            elif record.status != DeliveryStatus.PENDING:
+                raise ValueError("Delivery is not pending.")
+
+            record.status = DeliveryStatus.PROCESSING
+            record.attempts += 1
+            record.last_attempt_at = timezone.now()
+
+            record.save(
+                update_fields=[
+                    "status",
+                    "attempts",
+                    "last_attempt_at",
+                ]
+            )
+
+            delivery.refresh_from_db()
+
+    def _mark_failed(self, delivery: NotificationDelivery, error: str | Exception) -> None:
+        """
+        Record delivery failure.
+        """
+
+        try:
+            delivery.refresh_from_db()
+
+            if delivery.status == DeliveryStatus.PROCESSING:
+                delivery.mark_failed(error)
+
+        except Exception:
+            logger.exception(
+                "Could not update failed delivery %s.",
+                delivery.pk,
+            )

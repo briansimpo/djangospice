@@ -9,8 +9,8 @@ from .notification import Notification
 from .models import Notification as NotificationModel
 from .models import NotificationDelivery
 from .builder import NotificationBuilder
+from .jobs import DeliverNotification
 from .enums import Channel
-from .celery import CeleryAdapter
 from .publishers import notification_created
 
 
@@ -109,49 +109,80 @@ class Notifier:
     def create_deliveries(cls, notification_model: NotificationModel, channels: tuple[Channel, ...]) -> list[Any]:
 
         deliveries = []
-        celery = CeleryAdapter()
-
         for channel in channels:
             delivery = NotificationDelivery.objects.create(
                 notification=notification_model,
                 channel=channel,
             )
 
-            celery.dispatch(str(delivery.pk))
-
             deliveries.append(delivery)
 
         return deliveries
 
-
     @classmethod
-    def send(cls, users: UserCollection, notification: NotificationInput, actor: models.Model | None = None,  target: models.Model | None = None, notification_kwargs: dict[str, Any] | None = None):
+    def send(cls, users: UserCollection, notification: NotificationInput, actor: models.Model | None = None, target: models.Model | None = None, notification_kwargs: dict[str, Any] | None = None):
+        """
+        Creates notifications and schedules their delivery.
 
-        # 1. Resolve notification
-        notification = cls.resolve_notification(
+        Each recipient receives an independent Notification record,
+        with delivery records created for the applicable channels.
+        """
+
+        # 1. Resolve notification definition.
+        definition = cls.resolve_notification(
             notification,
             notification_kwargs=notification_kwargs,
         )
 
-        # 2. Resolve recipients
-        users = cls.resolve_users(users)
+        # 2. Resolve recipients.
+        recipients = cls.resolve_users(users)
 
-        with transaction.atomic():
-            for user in users:
+        should_queue = getattr(definition, "should_queue", False)
 
-                # 3. Route
-                channels = notification.channels(user)
+        created = []
 
-                # 4. Build & Persist
+        for user in recipients:
+
+            # 3. Resolve recipient-specific channels.
+            channels = definition.channels(user)
+
+            # 4. Create notification and delivery records atomically.
+            with transaction.atomic():
+
                 notification_record = NotificationBuilder.build(
                     user=user,
-                    notification=notification,
+                    notification=definition,
                     actor=actor,
                     target=target,
                 )
 
-                # 5. Deliver
+                created.append(notification_record)
+
                 cls.create_deliveries(notification_record, channels)
 
-                # 6. Dispatch event
-                notification_created(notification_record)
+                # 5. Schedule post-commit operations.
+                transaction.on_commit(
+                    lambda record=notification_record, queued=should_queue:
+                    cls.dispatch_delivery(record, queued)
+                )
+
+        return created
+
+    @classmethod
+    def dispatch_delivery(cls, notification: Notification, should_queue: bool) -> None:
+        """
+        Executes notification lifecycle operations after commit.
+        """
+
+        try:
+            # Dispatch notification-created event.
+            notification_created(notification)
+
+        finally:
+
+            job = DeliverNotification(notification)
+
+            if should_queue:
+                job.dispatch()
+            else:
+                job.handle()

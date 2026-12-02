@@ -1,6 +1,8 @@
+
 from typing import Any
+
+from django.db import models, transaction
 from django.utils import timezone
-from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from djangospice.db.models import BaseModel
@@ -11,16 +13,35 @@ from .notification import Notification
 
 class NotificationDelivery(BaseModel):
     """
-    Tracks the delivery lifecycle of a notification through a
-    specific delivery channel.
+    Tracks the delivery lifecycle of a notification through
+    an individual delivery channel.
     """
 
-    notification = models.ForeignKey(Notification, on_delete=models.CASCADE, related_name="deliveries",)
-    channel = models.CharField(max_length=100, choices=Channel.choices)
-    status = models.CharField(max_length=50, choices=DeliveryStatus.choices, default=DeliveryStatus.PENDING,)
-    provider = models.CharField(max_length=255,blank=True,null=True,help_text="The provider used (Twilio, SendGrid, FCM, etc.).",)
+    notification = models.ForeignKey(
+        Notification,
+        on_delete=models.CASCADE,
+        related_name="deliveries",
+    )
 
-    # Retry State
+    channel = models.CharField(
+        max_length=100,
+        choices=Channel.choices,
+    )
+
+    status = models.CharField(
+        max_length=50,
+        choices=DeliveryStatus.choices,
+        default=DeliveryStatus.PENDING,
+    )
+
+    provider = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        help_text="The provider used (Twilio, SendGrid, FCM, etc.).",
+    )
+
+    # Retry state
     attempts = models.PositiveIntegerField(default=0)
     max_attempts = models.PositiveIntegerField(default=5)
 
@@ -36,15 +57,20 @@ class NotificationDelivery(BaseModel):
 
     class Meta:
         ordering = ("-created",)
+
         indexes = [
             models.Index(fields=["status"]),
             models.Index(fields=["channel", "status"]),
             models.Index(fields=["notification", "channel"]),
         ]
 
+
     def __str__(self) -> str:
         return f"{self.notification_id} [{self.channel}] {self.status}"
 
+    # ---------------------------------------------------------
+    # State properties
+    # ---------------------------------------------------------
 
     def is_pending(self) -> bool:
         return self.status == DeliveryStatus.PENDING
@@ -56,7 +82,6 @@ class NotificationDelivery(BaseModel):
         return self.status == DeliveryStatus.FAILED
 
     def is_sent(self) -> bool:
-        # Hierarchical state: if it's delivered or read, it was definitely sent.
         return self.status in {
             DeliveryStatus.SENT,
             DeliveryStatus.DELIVERED,
@@ -72,95 +97,174 @@ class NotificationDelivery(BaseModel):
     def is_read(self) -> bool:
         return self.status == DeliveryStatus.READ
 
+    def is_cancelled(self) -> bool:
+        return self.status == DeliveryStatus.CANCELLED
+
     def can_retry(self) -> bool:
-        """Determine whether another delivery attempt is allowed."""
         return (
-            self.status == DeliveryStatus.FAILED 
+            self.status == DeliveryStatus.FAILED
             and self.attempts < self.max_attempts
         )
 
+    # ---------------------------------------------------------
+    # Internal state transition
+    # ---------------------------------------------------------
+
+    def _transition(self, *, allowed: tuple, status: str, update_fields: tuple, metadata: dict[str, Any] | None = None, **changes: Any) -> None:
+        """
+        Performs an atomic delivery state transition.
+
+        Locks the delivery record to prevent concurrent workers
+        from overwriting each other's state changes.
+        """
+
+        with transaction.atomic():
+            delivery = type(self).objects.select_for_update().get(
+                pk=self.pk
+            )
+
+            if delivery.status not in allowed:
+                raise ValueError(
+                    f"Invalid delivery transition: "
+                    f"{delivery.status} -> {status}"
+                )
+
+            delivery.status = status
+
+            for field, value in changes.items():
+                setattr(delivery, field, value)
+
+            if metadata:
+                delivery.metadata = {
+                    **(delivery.metadata or {}),
+                    **metadata,
+                }
+
+            fields = list(update_fields)
+
+            if metadata:
+                fields.append("metadata")
+
+            delivery.save(update_fields=list(dict.fromkeys(fields)))
+
+            self.refresh_from_db()
+
+    # ---------------------------------------------------------
+    # Lifecycle methods
+    # ---------------------------------------------------------
+
     def mark_processing(self) -> None:
-        self.status = DeliveryStatus.PROCESSING
-        self.attempts += 1
-        self.last_attempt_at = timezone.now()
+        """
+        Claims a delivery for processing and increments attempts.
+        """
 
-        self.save(
-            update_fields=[
-                "status",
-                "attempts",
-                "last_attempt_at",
-            ]
-        )
+        with transaction.atomic():
+            delivery = type(self).objects.select_for_update().get(
+                pk=self.pk
+            )
 
-    def mark_sent(self, metadata: dict[str, Any] | None = None) -> None:
-        self.status = DeliveryStatus.SENT
-        self.sent_at = timezone.now()
+            if delivery.status not in {
+                DeliveryStatus.PENDING,
+                DeliveryStatus.FAILED,
+            }:
+                raise ValueError(
+                    f"Cannot process delivery in state "
+                    f"{delivery.status}."
+                )
 
-        if metadata:
-            self.metadata = self.metadata or {}
-            self.metadata |= metadata
+            if delivery.attempts >= delivery.max_attempts:
+                raise ValueError("Maximum delivery attempts exceeded.")
 
-        self.save(
-            update_fields=[
+            delivery.status = DeliveryStatus.PROCESSING
+            delivery.attempts += 1
+            delivery.last_attempt_at = timezone.now()
+
+            delivery.save(
+                update_fields=[
+                    "status",
+                    "attempts",
+                    "last_attempt_at",
+                ]
+            )
+
+            self.refresh_from_db()
+
+    def mark_sent(self, *,  metadata: dict[str, Any] | None = None) -> None:
+
+        self._transition(
+            allowed=(DeliveryStatus.PROCESSING,),
+            status=DeliveryStatus.SENT,
+            update_fields=(
                 "status",
                 "sent_at",
                 "metadata",
-            ]
+            ),
+            sent_at=timezone.now(),
+            metadata=metadata,
         )
 
     def mark_delivered(self, metadata: dict[str, Any] | None = None) -> None:
-        self.status = DeliveryStatus.DELIVERED
-        self.delivered_at = timezone.now()
 
-        if metadata:
-            self.metadata = self.metadata or {}
-            self.metadata |= metadata
-
-        self.save(
-            update_fields=[
-                "status",
-                "delivered_at",
-                "metadata",
-            ]
+        self._transition(
+            allowed=(DeliveryStatus.SENT,),
+            status=DeliveryStatus.DELIVERED,
+            update_fields=("status", "delivered_at", "metadata"),
+            delivered_at=timezone.now(),
+            metadata=metadata,
         )
 
     def mark_read(self) -> None:
-        self.status = DeliveryStatus.READ
-        self.read_at = timezone.now()
 
-        self.save(
-            update_fields=[
-                "status",
-                "read_at",
-            ]
+        self._transition(
+            allowed=(DeliveryStatus.DELIVERED,),
+            status=DeliveryStatus.READ,
+            update_fields=("status", "read_at"),
+            read_at=timezone.now(),
         )
 
     def mark_failed(self, error: str | Exception, metadata: dict[str, Any] | None = None) -> None:
-        self.status = DeliveryStatus.FAILED
-        self.error = str(error)
 
-        if metadata:
-            self.metadata = self.metadata or {}
-            self.metadata |= metadata
-
-        self.save(
-            update_fields=[
-                "status",
-                "error",
-                "metadata",
-            ]
+        self._transition(
+            allowed=(DeliveryStatus.PROCESSING,),
+            status=DeliveryStatus.FAILED,
+            update_fields=("status", "error", "metadata"),
+            error=str(error),
+            metadata=metadata,
         )
 
     def mark_cancelled(self) -> None:
-        self.status = DeliveryStatus.CANCELLED
-        self.save(update_fields=["status"])
+
+        self._transition(
+            allowed=(
+                DeliveryStatus.PENDING,
+                DeliveryStatus.FAILED,
+            ),
+            status=DeliveryStatus.CANCELLED,
+            update_fields=("status",),
+        )
+
+    # ---------------------------------------------------------
+    # Metadata and diagnostics
+    # ---------------------------------------------------------
 
     def add_metadata(self, **kwargs: Any) -> None:
-        self.metadata = self.metadata or {}
-        self.metadata |= kwargs
+        with transaction.atomic():
+            delivery = type(self).objects.select_for_update().get(
+                pk=self.pk
+            )
 
-        self.save(update_fields=["metadata"])
+            delivery.metadata = {
+                **(delivery.metadata or {}),
+                **kwargs,
+            }
+
+            delivery.save(update_fields=["metadata"])
+            self.refresh_from_db()
 
     def clear_error(self) -> None:
-        self.error = ""
-        self.save(update_fields=["error"])
+        self._transition(
+            allowed=(self.status,),
+            status=self.status,
+            update_fields=("error",),
+            error="",
+        )

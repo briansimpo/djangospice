@@ -1,5 +1,5 @@
-
 import uuid
+
 from typing import Any, ClassVar
 
 from django.apps import apps
@@ -31,31 +31,14 @@ class Queueable(Serializable):
     time_limit: ClassVar[int] = 60
     soft_time_limit: ClassVar[int] = 60
 
-    def __init__(
-        self,
-        *,
-        key: str | None = None,
-        user_id: Any | None = None,
-        status: str = JobStatus.PENDING,
-        current: int = 0,
-        total: int = 0,
-    ) -> None:
 
-        # Execution identity
+    def __init__(self, *, user_id: str | None = None):
         self.id = str(uuid.uuid4())
-
-        # Execution metadata
-        self.key = key
         self.user_id = user_id
-
-        # Execution state
-        self.status = status
-        self.current = current
-        self.total = total
-
-    # ------------------------------------------------------------------
-    # Identity
-    # ------------------------------------------------------------------
+        self.key = None
+        self.status = JobStatus.PENDING
+        self.current = 0
+        self.total = 0
 
     @classmethod
     def get_name(cls) -> str:

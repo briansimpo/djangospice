@@ -20,9 +20,9 @@ class ImportJob(Queueable, Reportable):
 
     batch_size = 500
 
-    def __init__(self, *, resource_path: str, file_path: str, user_id: str, raise_errors: bool = True, **queueable_kwargs: Any) -> None:
+    def __init__(self, *, resource_path: str, file_path: str, user_id: str, raise_errors: bool = True) -> None:
 
-        super().__init__(user_id=user_id, **queueable_kwargs)
+        super().__init__(user_id=user_id)
 
         self.resource_path = resource_path
         self.file_path = file_path

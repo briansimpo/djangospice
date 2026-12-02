@@ -15,9 +15,9 @@ class ExportJob(Queueable, Reportable):
 
     export_dir = "exports"
 
-    def __init__(self, *, resource: BaseResource, user_id: str, rename_file: bool = False, **queueable_kwargs: Any) -> None:
+    def __init__(self, *, resource: BaseResource, user_id: str, rename_file: bool = False) -> None:
 
-        super().__init__(user_id=user_id, **queueable_kwargs)
+        super().__init__(user_id=user_id)
 
         self.resource = resource
         self.rename_file = rename_file

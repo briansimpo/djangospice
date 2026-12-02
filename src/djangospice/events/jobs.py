@@ -28,10 +28,9 @@ class ExecuteEventListener(Queueable):
         event_data: dict[str, Any] | None = None,
         event_args: list[Any] | None = None,
         event_kwargs: dict[str, Any] | None = None,
-        **queueable_kwargs: Any,
     ) -> None:
 
-        super().__init__(**queueable_kwargs)
+        super().__init__()
 
         self.listener_path = listener_path
         self.event_name = event_name
