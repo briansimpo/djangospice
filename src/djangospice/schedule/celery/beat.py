@@ -4,10 +4,10 @@ from celery import current_app
 
 
 DEFAULT_SCHEDULER_INTERVAL = 60
-DEFAULT_SCHEDULER_QUEUE = "celery"
+DEFAULT_SCHEDULER_QUEUE = "djangospice_schedule"
 
 SCHEDULER_TASK_NAME = "djangospice.schedule.dispatch"
-SCHEDULER_BEAT_ENTRY = "djangospice-scheduler"
+SCHEDULER_BEAT_ENTRY = "djangospice-schedule"
 
 
 def get_celery_app(app=None):

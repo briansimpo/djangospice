@@ -17,9 +17,10 @@ class Queueable(Serializable):
     progress tracking, retry configuration and cancellation checks.
     """
 
+    queue: ClassVar[str] = "djangospice_queue"
+
     # Queueable configuration
     name: ClassVar[str | None] = None
-    queue: ClassVar[str | None] = None
     priority: ClassVar[int | None] = None
     countdown: ClassVar[int | None] = None
 
@@ -126,7 +127,6 @@ class Queueable(Serializable):
             raise JobCancelled(f"Job {self.id} has been cancelled.")
 
 
-    def dispatch(self, queue: str | None = None, priority: int | None = None, countdown: int | None = None):
+    def dispatch(self):
         from .queue import Queue
-        
-        Queue.push(self, queue, priority, countdown)
+        Queue.push(self)
