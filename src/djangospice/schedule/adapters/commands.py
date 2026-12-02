@@ -6,10 +6,10 @@ from django.core.management import call_command
 
 from ..definition import TaskDefinition
 from ..dispatch import DispatchContext, DispatchResult
-from .base import ScheduledTargetAdapter
+from .base import TargetAdapter
 
 
-class CommandsScheduledTargetAdapter(ScheduledTargetAdapter):
+class CommandsAdapter(TargetAdapter):
     """
     Execute scheduled Django management commands.
 

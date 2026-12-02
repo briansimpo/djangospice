@@ -1,11 +1,10 @@
-
 from collections.abc import Callable, Sequence
 from datetime import time
 from typing import Any
 
+from . import frequencies
 from .definition import TaskDefinition
 from .exceptions import InvalidScheduleError
-from . import frequencies
 from .expressions import validate_cron
 
 

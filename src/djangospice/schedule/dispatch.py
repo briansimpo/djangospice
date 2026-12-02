@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Protocol
+from typing import Any
 
 from .definition import TaskDefinition
 
@@ -70,59 +70,31 @@ class DispatchResult:
     reason: str = "dispatched"
 
 
-class ScheduledTargetAdapter(Protocol):
-    """
-    Contract implemented by scheduled task target adapters.
-    """
+@dataclass
+class DispatchFailure:
+    """Represents a scheduled task dispatch failure."""
 
-    target_kind: str
-
-    def dispatch(self, definition: TaskDefinition, context: DispatchContext) -> DispatchResult:
-        pass
+    task_key: str
+    occurrence_key: str | None
+    exception: Exception
 
 
-class AdapterRegistry:
-    """
-    Registry of adapters responsible for dispatching scheduled targets.
-    """
+@dataclass
+class DispatchReport:
+    """Summary of one scheduler dispatch cycle."""
 
-    def __init__(self):
-        self._adapters: dict[str, ScheduledTargetAdapter] = {}
+    evaluated_at: datetime
+    evaluated: int = 0
+    due: int = 0
+    dispatched: int = 0
+    skipped: int = 0
+    failures: list[DispatchFailure] = field(default_factory=list)
+    results: list[DispatchResult] = field(default_factory=list)
 
-    def register(self, adapter: ScheduledTargetAdapter, *, replace: bool = False) -> None:
+    @property
+    def failed(self) -> int:
+        return len(self.failures)
 
-        target_kind = adapter.target_kind
-
-        if not target_kind:
-            raise ValueError(
-                "Adapter target_kind cannot be empty."
-            )
-
-        if target_kind in self._adapters and not replace:
-            raise ValueError(
-                f"An adapter for '{target_kind}' is already registered."
-            )
-
-        self._adapters[target_kind] = adapter
-
-    def unregister(self, target_kind: str) -> None:
-        self._adapters.pop(target_kind, None)
-
-    def get(self, target_kind: str) -> ScheduledTargetAdapter:
-
-        try:
-            return self._adapters[target_kind]
-        except KeyError:
-            raise LookupError(
-                f"No scheduled target adapter registered "
-                f"for '{target_kind}'."
-            ) from None
-
-    def has(self, target_kind: str) -> bool:
-        return target_kind in self._adapters
-
-    def kinds(self) -> tuple[str, ...]:
-        return tuple(self._adapters.keys())
-
-    def clear(self) -> None:
-        self._adapters.clear()
+    @property
+    def successful(self) -> int:
+        return self.dispatched

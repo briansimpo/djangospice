@@ -8,7 +8,7 @@ from django.conf import settings
 from djangospice.package.module import Module
 
 from .exceptions import ScheduleDiscoveryError
-from .registry import ScheduleRegistry, registry as default_registry
+from .registry import ScheduleRegistry, registry
 from .schedule import Schedule
 
 
@@ -32,7 +32,7 @@ class ScheduleDiscovery:
         self.registry = (
             schedule_registry
             if schedule_registry is not None
-            else default_registry
+            else registry
         )
 
         self._discovered: set[str] = set()

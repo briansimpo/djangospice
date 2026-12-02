@@ -1,51 +1,18 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from .dispatch import DispatchContext, DispatchResult, DispatchFailure, DispatchReport
 from .definition import TaskDefinition
-from .dispatch import (
-    AdapterRegistry,
-    DispatchContext,
-    DispatchResult,
-)
+from .adapters import AdapterRegistry
 from .registry import ScheduleRegistry
 from .runner import ScheduleRunner
 
 
 logger = logging.getLogger(__name__)
 
-
-@dataclass
-class DispatchFailure:
-    """Represents a scheduled task dispatch failure."""
-
-    task_key: str
-    occurrence_key: str | None
-    exception: Exception
-
-
-@dataclass
-class SchedulerDispatchReport:
-    """Summary of one scheduler dispatch cycle."""
-
-    evaluated_at: datetime
-    evaluated: int = 0
-    due: int = 0
-    dispatched: int = 0
-    skipped: int = 0
-    failures: list[DispatchFailure] = field(default_factory=list)
-    results: list[DispatchResult] = field(default_factory=list)
-
-    @property
-    def failed(self) -> int:
-        return len(self.failures)
-
-    @property
-    def successful(self) -> int:
-        return self.dispatched
 
 
 class SchedulerDispatcher:
@@ -75,7 +42,7 @@ class SchedulerDispatcher:
     def unregister_adapter(self, target_kind: str) -> None:
         self.adapters.unregister(target_kind)
 
-    def dispatch(self, now: datetime | None = None) -> SchedulerDispatchReport:
+    def dispatch(self, now: datetime | None = None) -> DispatchReport:
         """
         Evaluate and dispatch all due scheduled tasks.
 
@@ -88,7 +55,7 @@ class SchedulerDispatcher:
 
         evaluation = self.runner.evaluate(now)
 
-        report = SchedulerDispatchReport(
+        report = DispatchReport(
             evaluated_at=evaluation.evaluated_at,
             evaluated=len(evaluation.tasks),
             due=len(evaluation.due),

@@ -9,10 +9,10 @@ from djangospice.queues.queueable import Queueable
 
 from ..definition import TaskDefinition
 from ..dispatch import DispatchContext, DispatchResult
-from .base import ScheduledTargetAdapter
+from .base import TargetAdapter
 
 
-class JobsScheduledTargetAdapter(ScheduledTargetAdapter):
+class JobsAdapter(TargetAdapter):
     """
     Dispatch scheduled jobs through Djangospice Queues.
 

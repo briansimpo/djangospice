@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from threading import RLock
 
-from .adapters.callables import CallablesScheduledTargetAdapter
-from .adapters.commands import CommandsScheduledTargetAdapter
-from .adapters.jobs import JobsScheduledTargetAdapter
-from .dispatch import AdapterRegistry
+from .adapters import CallablesAdapter
+from .adapters import CommandsAdapter
+from .adapters import JobsAdapter
+from .adapters import AdapterRegistry
 from .dispatcher import SchedulerDispatcher
 from .discovery import ScheduleDiscovery
 from .registry import ScheduleRegistry
@@ -42,9 +42,9 @@ def get_adapter_registry() -> AdapterRegistry:
         if _adapter_registry is None:
             registry = AdapterRegistry()
 
-            registry.register(JobsScheduledTargetAdapter())
-            registry.register(CommandsScheduledTargetAdapter())
-            registry.register(CallablesScheduledTargetAdapter())
+            registry.register(JobsAdapter())
+            registry.register(CommandsAdapter())
+            registry.register(CallablesAdapter())
 
             _adapter_registry = registry
 

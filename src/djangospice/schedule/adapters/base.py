@@ -7,7 +7,7 @@ from ..definition import TaskDefinition
 from ..dispatch import DispatchContext, DispatchResult
 
 
-class ScheduledTargetAdapter(ABC):
+class TargetAdapter(ABC):
     """
     Base class for scheduled target adapters.
 

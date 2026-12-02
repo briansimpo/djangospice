@@ -1,12 +1,14 @@
-from .base import ScheduledTargetAdapter
-from .jobs import JobsScheduledTargetAdapter
-from .commands import CommandsScheduledTargetAdapter
-from .callables import CallablesScheduledTargetAdapter
+from .base import TargetAdapter
+from .jobs import JobsAdapter
+from .commands import CommandsAdapter
+from .callables import CallablesAdapter
+from .registry import AdapterRegistry
 
 
 __all__ = [
-    "ScheduledTargetAdapter",
-    "JobsScheduledTargetAdapter",
-    "CommandsScheduledTargetAdapter",
-    "CallablesScheduledTargetAdapter",
+    "TargetAdapter",
+    "JobsAdapter",
+    "CommandsAdapter",
+    "CallablesAdapter",
+    "AdapterRegistry",
 ]
