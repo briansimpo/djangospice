@@ -2,6 +2,7 @@ from .queue import Queue
 from .queueable import Queueable
 from .reportable import Reportable
 from .mixins import ShouldQueue
+from .job import Job
 
 
 __all__ = [
@@ -9,4 +10,5 @@ __all__ = [
     "Queueable",
     "Reportable",
     "ShouldQueue",
+    "Job",
 ]

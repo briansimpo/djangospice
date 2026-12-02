@@ -3,7 +3,7 @@ from typing import Any
 
 from celery import shared_task
 
-from .execution import Execution
+from .task import JobTask
 from .trackable import TrackableTask
 
 logger = logging.getLogger(__name__)
@@ -15,12 +15,12 @@ def execute(self, job_path: str, payload: dict[str, Any]) -> None:
     task_id = self.request.id
 
     try:
-        execution = Execution.construct(
+        task = JobTask.construct(
             job_path=job_path,
             payload=payload,
         )
         
-        execution.execute(task=self)
+        task.execute(task=self)
 
     except Exception:
         logger.exception("[%s] Failed to reconstruct job execution context.", task_id)

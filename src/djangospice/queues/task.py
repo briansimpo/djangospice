@@ -8,11 +8,11 @@ from .worker import JobWorker
 
 
 @dataclass
-class Execution:
+class JobTask:
     job: Queueable
 
     @classmethod
-    def construct(cls, job_path: str, payload: dict[str, Any]) -> "Execution":
+    def construct(cls, job_path: str, payload: dict[str, Any]) -> "JobTask":
         job_cls: Type[Queueable] = resolve_class(job_path)
         job = job_cls.from_dict(payload)
         return cls(job=job)

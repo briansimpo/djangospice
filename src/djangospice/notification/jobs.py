@@ -1,6 +1,6 @@
 import logging
 
-from djangospice.queues import Queueable
+from djangospice.queues import Job
 
 from .enums import DeliveryStatus
 from .models import Notification
@@ -10,7 +10,7 @@ from .services import DeliveryService
 logger = logging.getLogger(__name__)
 
 
-class DeliverNotification(Queueable):
+class DeliverNotification(Job):
     """
     Orchestrates delivery of a notification through its channels.
     """

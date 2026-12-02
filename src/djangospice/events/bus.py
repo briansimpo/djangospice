@@ -6,7 +6,7 @@ from typing import Any
 from djangospice.core.resolvers import get_instance_path, get_class_path
 
 from .event import Event
-from .jobs import ExecuteEventListener
+from .jobs import ExecuteListener
 from .listener import EventListener
 from .registry import EventRegistry
 
@@ -71,14 +71,14 @@ class EventBus:
                 if structured_event:
                     event_path = get_instance_path(event)
 
-                    job = ExecuteEventListener(
+                    job = ExecuteListener(
                         listener_path=listener_path,
                         event_name=event_name,
                         event_path=event_path,
                         event_data=event.to_dict(),
                     )
                 else:
-                    job = ExecuteEventListener(
+                    job = ExecuteListener(
                         listener_path=listener_path,
                         event_name=event_name,
                         event_args=list(args),

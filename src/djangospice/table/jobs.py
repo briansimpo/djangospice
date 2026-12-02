@@ -8,7 +8,7 @@ import django_tables2 as tables
 
 from django.db import models
 
-from djangospice.queues import Queueable, Reportable
+from djangospice.queues import Job
 
 from .builders import TableBuilder
 from .exporter import TableExporter
@@ -17,7 +17,7 @@ from .exporter import TableExporter
 logger = logging.getLogger(__name__)
 
 
-class ExportJob(Queueable, Reportable):
+class ExportJob(Job):
     """
     Background job for exporting Django tables.
 

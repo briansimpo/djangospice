@@ -147,20 +147,20 @@ class Notifier:
             # 4. Create notification and delivery records atomically.
             with transaction.atomic():
 
-                notification_record = NotificationBuilder.build(
+                instance = NotificationBuilder.build(
                     user=user,
                     notification=definition,
                     actor=actor,
                     target=target,
                 )
 
-                created.append(notification_record)
+                created.append(instance)
 
-                cls.create_deliveries(notification_record, channels)
+                cls.create_deliveries(instance, channels)
 
                 # 5. Schedule post-commit operations.
                 transaction.on_commit(
-                    lambda record=notification_record, queued=should_queue:
+                    lambda record=instance, queued=should_queue:
                     cls.dispatch_delivery(record, queued)
                 )
 

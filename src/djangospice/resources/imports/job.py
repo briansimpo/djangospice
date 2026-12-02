@@ -5,13 +5,13 @@ import tablib
 
 from djangospice.core.payload import Payload
 from djangospice.core.resolvers import resolve_class
-from djangospice.queues import Queueable, Reportable
+from djangospice.queues import Job
 from djangospice.resources import BaseResource
 
 from .service import ImportService
 
 
-class ImportJob(Queueable, Reportable):
+class ImportJob(Job):
     """
     Background job for importing resource datasets.
 

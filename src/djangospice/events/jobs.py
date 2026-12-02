@@ -4,13 +4,13 @@ from __future__ import annotations
 from typing import Any
 
 from djangospice.core.resolvers import resolve_class
-from djangospice.queues import Queueable
+from djangospice.queues import Job
 
 from .event import Event
 from .listener import EventListener
 
 
-class ExecuteEventListener(Queueable):
+class ExecuteListener(Job):
     """
     Executes an event listener through the Jobs subsystem.
 
