@@ -11,7 +11,7 @@ class ScheduleConfig(AppConfig):
     def ready(self):
         
         from .runtime import initialize_scheduler
-        from .celery.beat import register_scheduler_beat
+        from .celery import register_scheduler_beat
 
         try:
             initialize_scheduler()
