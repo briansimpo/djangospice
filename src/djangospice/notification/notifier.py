@@ -77,9 +77,7 @@ class Notifier:
             return notification
 
         # Notification class
-        if isinstance(notification, type) and issubclass(
-            notification, Notification
-        ):
+        if isinstance(notification, type) and issubclass(notification, Notification):
             return notification(**kwargs)
 
         # Factory
