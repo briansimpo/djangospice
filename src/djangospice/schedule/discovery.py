@@ -38,7 +38,7 @@ class ScheduleDiscovery:
     def discover(self) -> tuple:
         modules: list[tuple[str, str]] = []
         for app_config in apps.get_app_configs():
-            modules.append((f"{app_config.name}.schedule", app_config.label))
+            modules.append((f"{app_config.name}.scheduling", app_config.label))
         for module_path in self._configured_modules():
             namespace = module_path.rsplit(".", 1)[0].replace(".", "_") or "project"
             modules.append((module_path, namespace))
