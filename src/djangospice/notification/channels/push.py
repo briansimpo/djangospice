@@ -17,7 +17,7 @@ class PushChannel(NotificationChannel[PushMessage]):
 
     channel = Channel.PUSH
 
-    def send(self, user: AbstractUser, notification: Notification) -> dict[str, Any] | None:
+    def send(self, notification: Notification, *, user: AbstractUser = None) -> dict[str, Any] | None:
         message = self.message(notification)
 
         if not message:

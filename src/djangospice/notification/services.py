@@ -2,10 +2,10 @@ import logging
 
 from django.db import transaction
 from django.utils import timezone
-from djangospice.notification.channels import NotificationChannel
-from djangospice.notification.conf import NOTIFICATION_CHANNELS
-from djangospice.notification.enums import DeliveryStatus
-from djangospice.notification.models import NotificationDelivery
+from .channels import NotificationChannel
+from .registry import NOTIFICATION_CHANNELS
+from .enums import DeliveryStatus
+from .models import NotificationDelivery
 
 
 logger = logging.getLogger(__name__)

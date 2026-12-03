@@ -20,11 +20,7 @@ class Channel(models.TextChoices):
     MAIL = "mail", "Mail"
     PUSH = "push", "Push"
     SMS = "sms", "SMS"
-    DISCORD = "discord", "Discord"
-    SLACK = "slack", "Slack"
-    TELEGRAM = "telegram", "Telegram"
-    WHATSAPP = "whatsapp", "Whatsapp"
-
+    
 
 class DeliveryStatus(models.TextChoices):
     PENDING = "PENDING", "Pending"

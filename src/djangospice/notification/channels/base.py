@@ -3,11 +3,12 @@ from abc import ABC, abstractmethod
 from typing import Any, ClassVar, Generic, TypeVar, get_args, get_origin
 
 from django.contrib.auth.models import AbstractUser
-from djangospice.notification.messages import Message
+
+from djangospice.core.serializable import Serializable
 from djangospice.notification.enums import Channel
 from djangospice.notification.models import Notification
 
-T = TypeVar("T", bound=Message)
+T = TypeVar("T", bound=Serializable)
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,6 @@ class NotificationChannel(ABC, Generic[T]):
         """
         super().__init_subclass__(**kwargs)
 
-        # Inspect the generic base classes (e.g., NotificationChannel[MailMessage])
         for base in getattr(cls, "__orig_bases__", []):
             origin = get_origin(base) or base
             if origin is NotificationChannel:
@@ -40,7 +40,7 @@ class NotificationChannel(ABC, Generic[T]):
         self.options = options
 
     @abstractmethod
-    def send(self, user: AbstractUser, notification: Notification) -> dict[str, Any] | None:
+    def send(self, notification: Notification, *,  user: AbstractUser = None) -> dict[str, Any] | None:
         pass
     
 

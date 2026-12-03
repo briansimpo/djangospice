@@ -2,12 +2,12 @@ from typing import ClassVar
 
 from django.http import Http404, HttpRequest
 
+from djangospice.exec.views import ExecutableView
 from djangospice.exec.dispatchers import (
     Dispatcher,
     MethodDispatcher,
     UnknownDispatcher,
 )
-from djangospice.exec.views import ExecutableView
 
 
 class NotificationView(ExecutableView):

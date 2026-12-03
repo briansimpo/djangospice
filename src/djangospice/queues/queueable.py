@@ -1,6 +1,7 @@
 import uuid
 
 from typing import Any, ClassVar
+from datetime import datetime
 
 from django.apps import apps
 
@@ -23,6 +24,7 @@ class Queueable(Serializable):
     name: ClassVar[str | None] = None
     priority: ClassVar[int | None] = None
     countdown: ClassVar[int | None] = None
+    eta : ClassVar[datetime | None] = None
 
     retry_on: ClassVar[tuple[type[Exception], ...]] = (Exception,)
     max_retries: ClassVar[int] = 3

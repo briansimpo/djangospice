@@ -17,7 +17,7 @@ class SMSChannel(NotificationChannel[SmsMessage]):
 
     channel = Channel.SMS
 
-    def send(self, user: AbstractUser, notification: Notification) -> dict[str, Any] | None:
+    def send(self, notification: Notification, *, user: AbstractUser = None) -> dict[str, Any] | None:
         message = self.message(notification)
         phone = getattr(user, "phone_number", None)
 

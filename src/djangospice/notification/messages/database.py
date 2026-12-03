@@ -1,10 +1,10 @@
 
 from djangospice.exec.action import Action
 
-from .base import Message, HasActions
+from djangospice.core.serializable import Serializable
 
 
-class DatabaseMessage(Message, HasActions):
+class DatabaseMessage(Serializable):
 
     def __init__(
         self,
@@ -19,70 +19,40 @@ class DatabaseMessage(Message, HasActions):
     ):
         super().__init__(**kwargs)
 
-        self._title = title
-        self._body = body
-        self._icon = icon
-        self._image = image
-        self._url = url
+        self.title = title
+        self.body = body
+        self.icon = icon
+        self.image = image
+        self.url = url
+        self.actions = list(actions or [])
 
-        self._init_actions(actions)
+    def with_action(self,  action: Action):
+        self.actions.append(action)
+        return self
 
-    # Fluent API
+    def with_actions(self, *actions):
+        self.actions.extend(actions)
+        return self
+
+    def get_actions(self):
+        return self.actions
 
     def with_title(self, value: str):
-        self._title = value
+        self.title = value
         return self
 
     def with_body(self, value: str):
-        self._body = value
+        self.body = value
         return self
 
     def with_icon(self, value: str):
-        self._icon = value
+        self.icon = value
         return self
 
     def with_image(self, value: str):
-        self._image = value
+        self.image = value
         return self
 
     def with_url(self, value: str):
-        self._url = value
+        self.url = value
         return self
-
-    def with_action(self, action: Action):
-        return HasActions.with_action(self, action)
-
-    # Properties
-
-    @property
-    def title(self):
-        return self._title
-
-    @property
-    def body(self):
-        return self._body
-
-    @property
-    def icon(self):
-        return self._icon
-
-    @property
-    def image(self):
-        return self._image
-
-    @property
-    def url(self):
-        return self._url
-
-    # Serialization
-
-    def to_payload(self):
-        return {
-            **super().to_payload(),
-            "title": self._title,
-            "body": self._body,
-            "icon": self._icon,
-            "image": self._image,
-            "url": self._url,
-            "actions": self.actions,
-        }

@@ -17,7 +17,7 @@ from .runner import JobRunner
 class JobDispatcher:
 
     @classmethod
-    def dispatch(cls,job: Queueable, options: DispatchOptions | None = None) -> JobHandle:
+    def dispatch(cls, job: Queueable, options: DispatchOptions | None = None) -> JobHandle:
 
         if not isinstance(job, Queueable):
             raise TypeError("Only Queueable instances can be dispatched.")
@@ -48,7 +48,7 @@ class JobDispatcher:
             job.status = JobStatus.PENDING
 
             if isinstance(job, ShouldQueue):
-                CeleryAdapter().dispatch(
+                CeleryAdapter.dispatch(
                     job=job,
                     job_path=job_path,
                     payload=job.to_dict(),

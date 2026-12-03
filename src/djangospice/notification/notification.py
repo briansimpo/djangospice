@@ -1,19 +1,16 @@
 from functools import cached_property
 
+from djangospice.core.serializable import Serializable
+
 from .enums import (
     Channel,
     NotificationLevel,
 )
 from .messages import (
     DatabaseMessage,
-    DiscordMessage,
     MailMessage,
-    Message,
     PushMessage,
-    SlackMessage,
     SmsMessage,
-    TelegramMessage,
-    WhatsAppMessage,
 )
 
 
@@ -62,7 +59,7 @@ class Notification:
         """
         return channel in self.channels(user)
 
-    def to_message(self, channel: Channel, user) -> Message | None:
+    def to_message(self, channel: Channel, user) -> Serializable | None:
         """
         Dynamically route to the correct message builder based on the channel.
 
@@ -111,21 +108,3 @@ class Notification:
     def to_push(self, user) -> PushMessage | None:
         """Build a mobile push notification payload."""
         return None
-
-    def to_whatsapp(self, user) -> WhatsAppMessage | None:
-        """Build a WhatsApp message payload."""
-        return None
-
-    def to_slack(self, user) -> SlackMessage | None:
-        """Build a Slack message payload."""
-        return None
-
-    def to_discord(self, user) -> DiscordMessage | None:
-        """Build a Discord message payload."""
-        return None
-
-    def to_telegram(self, user) -> TelegramMessage | None:
-        """Build a Telegram message payload."""
-        return None
-
-  

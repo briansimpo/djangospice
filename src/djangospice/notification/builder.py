@@ -3,9 +3,10 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
+
 from djangospice.exec.action import Action
 
-from .messages import HasActions
+from .messages import DatabaseMessage
 from .actionable import Actionable
 from .notification import Notification
 from .models import Notification as NotificationModel
@@ -43,7 +44,7 @@ class NotificationBuilder:
         ))
 
     @staticmethod
-    def _validate_actions(actions: list) -> None:
+    def _validate_actions(actions: list[Action]) -> None:
         """Ensure action names are unique within a notification."""
 
         seen = set()
@@ -64,7 +65,7 @@ class NotificationBuilder:
             })
 
     @classmethod
-    def _resolve_actions(cls, notification: Notification, message: HasActions) -> list[Action]:
+    def _resolve_actions(cls, notification: Notification, message: DatabaseMessage) -> list[Action]:
         """
         Resolve notification actions when the notification is actionable.
         """
@@ -108,8 +109,6 @@ class NotificationBuilder:
                 "url": message.url,
                 "icon": message.icon,
                 "image": message.image,
-                "context": message.context,
-                "metadata": message.metadata,
             },
         )
 

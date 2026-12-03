@@ -4,8 +4,6 @@ import logging
 
 from django.db import transaction
 
-from djangospice.core.resolvers import get_instance_path
-
 from .lifecycle import JobLifecycle
 from .persistence import JobPersistence
 from .options import DispatchOptions
@@ -17,14 +15,11 @@ logger = logging.getLogger(__name__)
 
 class CeleryAdapter:
 
-    def dispatch(self, job: Queueable, job_path: str | None = None, payload: dict | None = None, options: DispatchOptions | None = None) -> None:
+    @classmethod
+    def dispatch(cls, job: Queueable, job_path: str, payload: dict, options: DispatchOptions) -> None:
 
         if not job.id:
             raise ValueError("Job must have an ID before dispatch.")
-
-        job_path = job_path or get_instance_path(job)
-        payload = payload if payload is not None else job.to_dict()
-        options = options or DispatchOptions()
 
         task_options = {
             "task_id": job.id,
