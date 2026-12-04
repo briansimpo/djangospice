@@ -1,5 +1,4 @@
-
-from djangospice.generators.registry import registry
+from .registry import registry
 
 
 def register_generator(name, aliases=None):

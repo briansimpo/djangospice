@@ -13,16 +13,12 @@ from .utils import (
 
 
 class BaseGenerator(ABC):
-    """
-    Base class for all Djangospice scaffold generators.
 
-    Subclasses define their own output paths and generation logic.
-    """
-
-    name = None
+    generator_name = None
     aliases = ()
     description = ""
-    templates_dir = None
+    template_directory = None
+    default_template = None
 
     def __init__(
         self,
@@ -41,8 +37,12 @@ class BaseGenerator(ABC):
             project_root or Path.cwd()
         ).resolve()
 
-        self.name = validate_name(name) if name else None
-        self.generator_type = type(self).name
+        self.artifact_name = validate_name(name) if name else None
+
+        self.generator_type = (
+            self.generator_name or self.__class__.__name__
+        )
+
         self.app = app
         self.custom_path = path
         self.force = force
@@ -51,79 +51,205 @@ class BaseGenerator(ABC):
         self.template = template
         self.options = options
 
-        if self.name:
-            self.class_name = to_pascal_case(self.name)
-            self.file_name = to_snake_case(self.name)
-            self.kebab_name = to_kebab_case(self.name)
+        if self.artifact_name:
+            self.class_name = to_pascal_case(self.artifact_name)
+            self.file_name = to_snake_case(self.artifact_name)
+            self.kebab_name = to_kebab_case(self.artifact_name)
         else:
             self.class_name = None
             self.file_name = None
             self.kebab_name = None
 
+        self._prepared_artifacts = []
+
     @abstractmethod
     def generate(self):
-        """Generate the artifact."""
+        """
+        Prepare generated artifacts.
+
+        Implementations should render their content and register
+        artifacts using prepare_file(). They should not write files.
+        """
         raise NotImplementedError
 
-    def output_directory(self) -> Path:
-        """Return the directory where generated files should be written."""
+    @property
+    def builtin_templates_path(self):
+        return Path(__file__).parent / "templates"
+
+    def get_template_path(self, filename=None):
+        """
+        Resolve a template.
+
+        Resolution order:
+        1. Explicitly supplied template path.
+        2. Project-level template override.
+        3. Built-in template.
+        """
+        filename = filename or self.default_template
+
+        if not filename:
+            raise ValueError(
+                f"No template specified for {self.generator_type}."
+            )
+
+        if self.template:
+            template_path = Path(self.template)
+
+            if not template_path.is_absolute():
+                template_path = self.project_root / template_path
+
+            if template_path.is_file():
+                return template_path
+
+            raise FileNotFoundError(
+                f"Specified template not found: {template_path}"
+            )
+
+        if not self.template_directory:
+            raise ValueError(
+                f"No template directory configured for "
+                f"{self.generator_type}."
+            )
+
+        override = (
+            self.project_root
+            / ".djangospice"
+            / "templates"
+            / self.template_directory
+            / filename
+        )
+
+        if override.is_file():
+            return override
+
+        builtin = (
+            self.builtin_templates_path
+            / self.template_directory
+            / filename
+        )
+
+        if builtin.is_file():
+            return builtin
+
+        raise FileNotFoundError(
+            f"Template '{filename}' not found for "
+            f"generator '{self.generator_type}'."
+        )
+
+    def context(self):
+        return {
+            "name": self.artifact_name,
+            "class_name": self.class_name,
+            "file_name": self.file_name,
+            "kebab_name": self.kebab_name,
+            "app": self.app or self.file_name,
+            "namespace": self.namespace or "",
+        }
+
+    def render_template(self, filename=None, **extra_context):
+        template_path = self.get_template_path(filename)
+
+        source = template_path.read_text(encoding="utf-8")
+
+        context = self.context()
+        context.update(extra_context)
+
+        return Template(source).substitute(context)
+
+    def output_directory(self):
         if self.custom_path:
             return safe_path(self.project_root, self.custom_path)
 
         if self.app:
             return safe_path(
                 self.project_root,
-                Path(self.app) / "generated",
+                Path("apps") / self.app,
             )
 
-        return self.project_root / "generated"
+        return self.project_root / "apps"
 
-    def output_file(self, filename: str) -> Path:
-        """Resolve an output filename safely."""
+    def output_file(self, filename):
         return safe_path(self.output_directory(), filename)
 
-    def context(self) -> dict:
-        """Common values available to templates."""
-        return {
-            "name": self.name,
-            "class_name": self.class_name,
-            "file_name": self.file_name,
-            "kebab_name": self.kebab_name,
-            "app": self.app,
-            "namespace": self.namespace,
-        }
+    def prepare_file(self, filename, content):
+        target = self.output_file(filename)
 
-    def render_string(self, source: str, **extra_context) -> str:
-        """Render a string using Python's standard Template engine."""
-        context = self.context()
-        context.update(extra_context)
+        return self.prepare_artifact(target, content)
 
-        return Template(source).substitute(context)
 
-    def render_template(self, template_name: str, **extra_context) -> str:
-        """Load and render a template from the generator's template directory."""
-        if not self.templates_dir:
-            raise NotImplementedError(
-                f"{self.__class__.__name__} has no templates directory."
+    def prepare_artifact(self, path, content):
+        target = safe_path(self.project_root, path)
+
+        for artifact in self._prepared_artifacts:
+            if artifact["path"] == target:
+                artifact["content"] = content
+                return target
+
+        self._prepared_artifacts.append({
+            "path": target,
+            "content": content,
+        })
+
+        return target
+
+    def prepared_artifacts(self):
+        """
+        Return the artifacts prepared by this generator.
+        """
+        return list(self._prepared_artifacts)
+
+    def commit(self, result=None):
+        """
+        Write prepared artifacts to disk.
+
+        Existing files are overwritten only when force=True.
+        """
+        artifacts = self._prepared_artifacts
+
+        if result is not None:
+            artifacts = result.get(
+                "artifacts",
+                artifacts,
             )
 
-        template_path = Path(self.templates_dir) / template_name
+        written = []
 
-        if not template_path.is_file():
-            raise FileNotFoundError(
-                f"Generator template not found: {template_path}"
+        for artifact in artifacts:
+            target = Path(artifact["path"])
+            content = artifact["content"]
+
+            if target.exists() and not self.force:
+                raise FileExistsError(
+                    f"{target} already exists. "
+                    "Use --force to overwrite."
+                )
+
+            target.parent.mkdir(
+                parents=True,
+                exist_ok=True,
             )
 
-        source = template_path.read_text(encoding="utf-8")
-        return self.render_string(source, **extra_context)
+            target.write_text(
+                content,
+                encoding="utf-8",
+            )
 
-    def write_file(self, filename: str, content: str) -> Path:
-        """Write a generated file, respecting dry-run and force options."""
+            written.append(target)
+
+        return written
+
+    def write_file(self, filename, content):
+        """
+        Backward-compatible direct file writing.
+
+        Prefer prepare_file() for generators participating in
+        coordinated generation.
+        """
         target = self.output_file(filename)
 
         if target.exists() and not self.force:
             raise FileExistsError(
-                f"{target} already exists. Use --force to overwrite it."
+                f"{target} already exists. Use --force to overwrite."
             )
 
         if self.dry_run:
@@ -134,12 +260,29 @@ class BaseGenerator(ABC):
 
         return target
 
-    def result(self, files=None) -> dict:
-        """Standardized generator result."""
+    def result(self, files=None):
+        """
+        Return the standardized generation result.
+        """
+        artifacts = self.prepared_artifacts()
+
+        if files is None:
+            files = [
+                artifact["path"]
+                for artifact in artifacts
+            ]
+
         return {
             "generator": self.generator_type,
-            "name": self.name,
+            "name": self.artifact_name,
             "class_name": self.class_name,
-            "files": [str(path) for path in (files or [])],
+            "files": [str(path) for path in files],
+            "artifacts": [
+                {
+                    "path": str(artifact["path"]),
+                    "content": artifact["content"],
+                }
+                for artifact in artifacts
+            ],
             "dry_run": self.dry_run,
         }

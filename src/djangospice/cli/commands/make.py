@@ -1,39 +1,64 @@
 
 import click
 
-from djangospice.generators import GeneratorManager
+from djangospice.generators.manager import GeneratorManager
+from djangospice.generators.registry import registry
 
 
-@click.command("make")
-@click.argument("parts", nargs=-1)
-@click.option(
-    "--app",
-    "app_name",
-    help="Target Django application.",
-)
+TEMPLATE_GENERATORS = {
+    "view",
+    "widget",
+    "component",
+    "mailable",
+}
+
+
+@click.command()
+@click.argument("generator", required=False)
+@click.argument("name", required=False)
+@click.option("--app", "app_name", help="Target application.")
 @click.option(
     "--path",
-    "output_path",
     type=click.Path(file_okay=False),
-    help="Custom output directory relative to the project root.",
+    help="Custom output directory.",
 )
-@click.option(
-    "--force",
-    is_flag=True,
-    help="Overwrite existing generated files.",
-)
+@click.option("--force", is_flag=True, help="Overwrite existing files.")
 @click.option(
     "--dry-run",
     is_flag=True,
-    help="Preview generation without writing files.",
+    help="Preview generated files without writing.",
 )
+@click.option("--namespace", help="Optional namespace.")
 @click.option(
-    "--namespace",
-    help="Namespace to use in generated code.",
+    "--source-template",
+    type=click.Path(exists=True, dir_okay=False),
+    help="Custom source scaffold template file.",
 )
 @click.option(
     "--template",
-    help="Select a generator template.",
+    "generate_template",
+    is_flag=True,
+    help="Generate only the companion template.",
+)
+@click.option(
+    "--with-template",
+    is_flag=True,
+    help="Generate the artifact and its companion template.",
+)
+@click.option(
+    "--template-path",
+    type=click.Path(file_okay=False),
+    help="Output directory for the companion template.",
+)
+@click.option(
+    "--listener",
+    "listener_name",
+    help="Also generate a listener for this event.",
+)
+@click.option(
+    "--event",
+    "event_name",
+    help="Also generate the associated event for this listener.",
 )
 @click.option(
     "--list",
@@ -42,68 +67,100 @@ from djangospice.generators import GeneratorManager
     help="List available generators.",
 )
 def make(
-    parts,
+    generator,
+    name,
     app_name,
-    output_path,
+    path,
     force,
     dry_run,
     namespace,
-    template,
+    source_template,
+    generate_template,
+    with_template,
+    template_path,
+    listener_name,
+    event_name,
     list_generators,
 ):
-    """Generate Djangospice application artifacts."""
-
-    manager = GeneratorManager()
+    """Generate Djangospice application components."""
 
     if list_generators:
-        generators = manager.available()
-
-        if not generators:
-            click.echo("No generators registered yet.")
-            return
-
         click.echo("Available generators:")
 
-        for name, generator in sorted(generators.items()):
-            description = generator.description or "No description"
+        generators = registry.all()
+
+        for name, generator_class in sorted(generators.items()):
+            description = (
+                generator_class.description or "No description"
+            )
+
             click.echo(f"  {name:<16} {description}")
 
         return
 
-    if len(parts) != 2:
+    if not generator or not name:
         raise click.UsageError(
-            "Expected a generator and a name.\n"
+            "Provide a generator and name. "
             "Example: djangospice make widget StudentProfile"
         )
 
-    component, name = parts
+    generator = generator.lower()
+
+    if generate_template and with_template:
+        raise click.UsageError(
+            "Use either --template or --with-template, not both."
+        )
+
+    if (
+        generate_template or with_template or template_path
+    ) and generator not in TEMPLATE_GENERATORS:
+        raise click.UsageError(
+            "Template generation is supported by views, widgets, "
+            "components and mailables."
+        )
+
+    if listener_name and generator != "event":
+        raise click.UsageError(
+            "--listener can only be used with the event generator."
+        )
+
+    if event_name and generator != "listener":
+        raise click.UsageError(
+            "--event can only be used with the listener generator."
+        )
+
+    if listener_name and event_name:
+        raise click.UsageError(
+            "Use either --listener or --event, not both."
+        )
+
+    manager = GeneratorManager()
 
     try:
-        result = manager.make(
-            component=component,
-            name=name,
+        result = manager.generate(
+            generator,
+            name,
             app=app_name,
-            path=output_path,
+            path=path,
             force=force,
             dry_run=dry_run,
             namespace=namespace,
-            template=template,
+            template=source_template,
+            generate_template=generate_template,
+            with_template=with_template,
+            template_path=template_path,
+            listener=listener_name,
+            event=event_name,
         )
 
-    except (LookupError, ValueError, FileExistsError, FileNotFoundError) as exc:
+    except Exception as exc:
         raise click.ClickException(str(exc)) from exc
 
-    if isinstance(result, dict):
-        files = result.get("files", [])
+    if dry_run:
+        click.echo("Files that would be generated:")
 
-        if dry_run:
-            click.echo("Generation preview:")
+    for file_path in result.get("files", []):
+        click.echo(f"  {file_path}")
 
-        for file_path in files:
-            click.echo(f"  {file_path}")
-
-        if not files:
-            click.echo("Generation completed.")
-
-    else:
-        click.echo(str(result))
+    if not dry_run:
+        click.secho("Generation completed.", fg="green")
