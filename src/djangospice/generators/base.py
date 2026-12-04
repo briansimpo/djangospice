@@ -42,7 +42,7 @@ class BaseGenerator(ABC):
         ).resolve()
 
         self.name = validate_name(name) if name else None
-
+        self.generator_type = type(self).name
         self.app = app
         self.custom_path = path
         self.force = force
@@ -137,7 +137,7 @@ class BaseGenerator(ABC):
     def result(self, files=None) -> dict:
         """Standardized generator result."""
         return {
-            "generator": self.name,
+            "generator": self.generator_type,
             "name": self.name,
             "class_name": self.class_name,
             "files": [str(path) for path in (files or [])],
