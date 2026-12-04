@@ -1,3 +1,4 @@
+
 class WizardExit(Exception):
     """Raised when the user chooses to exit the wizard."""
 

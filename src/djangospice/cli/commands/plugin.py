@@ -1,15 +1,14 @@
-
 import tempfile
 import zipfile
 import click
 
 from pathlib import Path
 
-from ..plugins import plugin_installer
-from ..plugins.generator import PluginGenerator, PluginConfig
-from ..exceptions import WizardExit, WizardRestart
-from ..prompts import ask, choose
-from ..validate import validate_email, validate_name, validate_version
+from djangospice.plugins import plugin_installer
+from djangospice.plugins.generator import PluginGenerator, PluginConfig
+from djangospice.cli.exceptions import WizardExit, WizardRestart
+from djangospice.cli.prompts import ask, choose
+from djangospice.cli.validate import validate_email, validate_name, validate_version
 
 
 @click.group("plugin")

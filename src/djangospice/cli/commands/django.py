@@ -1,9 +1,8 @@
-
 import click
 import subprocess
 import sys
 
-from ..helpers import find_project_root
+from djangospice.cli.helpers import find_project_root
 
 
 class Django(click.Group):

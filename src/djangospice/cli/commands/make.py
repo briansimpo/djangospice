@@ -1,4 +1,3 @@
-
 import click
 import traceback
 from djangospice.generators.manager import GeneratorManager
