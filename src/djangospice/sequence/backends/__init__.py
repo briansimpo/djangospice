@@ -5,7 +5,7 @@ from .mysql import MySQLSequenceBackend
 from .mssql import MSSQLSequenceBackend
 from .postgresql import PostgreSQLSequenceBackend
 from .sqlite import SQLiteSequenceBackend
-from .factory import get_sequence_backend
+from .factory import SequenceBackendFactory, get_sequence_backend
 
 __all__ = [
     "BaseSequenceBackend",
@@ -14,5 +14,6 @@ __all__ = [
     "MSSQLSequenceBackend",
     "PostgreSQLSequenceBackend",
     "SQLiteSequenceBackend",
+    "SequenceBackendFactory",
     "get_sequence_backend",
 ]
