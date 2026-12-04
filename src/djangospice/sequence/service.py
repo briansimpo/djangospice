@@ -6,7 +6,7 @@ from .exceptions import (
     SequenceNotFound,
 )
 
-from .backends.factory import SequenceBackendFactory
+from .backends import SequenceBackendFactory
 
 
 class SequenceService:
