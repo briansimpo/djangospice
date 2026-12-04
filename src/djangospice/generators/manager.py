@@ -254,26 +254,39 @@ class GeneratorManager:
             except OSError:
                 pass
 
+    
     def _generate_one(self, generator, name, options):
-        """
-        Generate a single artifact.
-        """
-        generator_class = self._resolve(generator)
-
-        instance = generator_class(
-            project_root=self.project_root,
-            name=name,
-            **options,
-        )
-
-        return self._normalize_result(
+        """Prepare, validate and commit a single generator."""
+        prepared = self._prepare_generator(
             generator,
-            instance.generate(),
+            name,
+            options,
         )
+
+        if options.get("dry_run"):
+            return prepared["result"]
+
+        self._validate_prepared(
+            [prepared],
+            options,
+        )
+
+        committed = []
+
+        try:
+            committed.extend(
+                self._commit(prepared)
+            )
+        except Exception:
+            self._rollback(committed)
+            raise
+
+        return prepared["result"]
+
 
     @staticmethod
     def _resolve(generator):
-        generator_class = registry.resolve(generator)
+        generator_class = registry.get(generator)
 
         if generator_class is None:
             available = ", ".join(registry.names())
@@ -284,7 +297,7 @@ class GeneratorManager:
             )
 
         return generator_class
-
+    
     @staticmethod
     def _normalize_result(generator, result):
         """

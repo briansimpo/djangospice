@@ -1,6 +1,6 @@
 
 import click
-
+import traceback
 from djangospice.generators.manager import GeneratorManager
 from djangospice.generators.registry import registry
 
@@ -153,9 +153,12 @@ def make(
             event=event_name,
         )
 
-    except Exception as exc:
-        raise click.ClickException(str(exc)) from exc
-
+    except Exception:
+        traceback.print_exc()
+        raise click.ClickException(
+            "Generator execution failed. See traceback above."
+        )
+    
     if dry_run:
         click.echo("Files that would be generated:")
 

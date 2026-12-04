@@ -37,7 +37,7 @@ class GeneratorRegistry:
         return generator
 
     def unregister(self, name):
-        key = self.resolve_name(name)
+        key = self.resolve(name)
 
         if key is None:
             return False
@@ -52,7 +52,7 @@ class GeneratorRegistry:
 
         return True
 
-    def resolve_name(self, name):
+    def resolve(self, name):
         key = name.strip().lower()
 
         if key in self._generators:
@@ -61,7 +61,7 @@ class GeneratorRegistry:
         return self._aliases.get(key)
 
     def get(self, name):
-        key = self.resolve_name(name)
+        key = self.resolve(name)
 
         if key is None:
             return None
