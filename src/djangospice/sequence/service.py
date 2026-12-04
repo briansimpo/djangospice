@@ -331,7 +331,7 @@ class SequenceService:
     def _get_sequence(self, name, scope=None):
         record = self.registry.get_record(name, scope)
 
-        definition = self.registry._to_definition(record)
+        definition = self.registry.to_definition(record)
         backend = self._backend_for_record(record)
 
         return record, definition, backend
@@ -356,7 +356,7 @@ class SequenceService:
     @staticmethod
     def _assert_definition_matches(record, definition):
         from .registry import SequenceRegistry
-        existing = SequenceRegistry._to_definition(record)
+        existing = SequenceRegistry.to_definition(record)
 
         if not existing.matches(definition):
             raise SequenceAlreadyExists(
@@ -393,7 +393,5 @@ class SequenceService:
                 f"Physical sequence '{definition.key}' "
                 f"does not exist on database '{self.using}'."
             )
-
-
 
 

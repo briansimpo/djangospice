@@ -1,9 +1,10 @@
+from django.core.exceptions import FieldDoesNotExist
 from django.db import models,  router
 from .manager import SequenceManager
 from .fields import SequenceField
 
 
-class SequenceModel(models.Model):
+class SequenceMixin(models.Model):
 
     seq_number = SequenceField(
         blank=True,
@@ -19,11 +20,45 @@ class SequenceModel(models.Model):
 
 
     """
-    Abstract Django model providing fluent sequence utilities.
+    Abstract Django model providing fluent sequence_field utilities.
 
     Models inheriting from SequenceModel can declare one or more
     SequenceField fields.
     """
+
+    # ---------------------------------------------------------
+    # Sequence service
+    # ---------------------------------------------------------
+
+    @classmethod
+    def sequence_fields(cls):
+        """
+        Return all concrete SequenceField fields on this model.
+        """
+        return [
+            field
+            for field in cls._meta.concrete_fields
+            if isinstance(field, SequenceField)
+        ]
+
+    @classmethod
+    def sequence_field(cls, name):
+        """
+        Retrieve a SequenceField by its model field name.
+        """
+        try:
+            field = cls._meta.get_field(name)
+        except FieldDoesNotExist:
+            raise FieldDoesNotExist(
+                f"{cls.__name__} has no field named '{name}'."
+            ) from None
+
+        if not isinstance(field, SequenceField):
+            raise TypeError(
+                f"'{name}' is not a SequenceField."
+            )
+
+        return field
 
     # ---------------------------------------------------------
     # Sequence service
@@ -35,20 +70,19 @@ class SequenceModel(models.Model):
         Return a SequenceService for the selected database.
         """
         using = using or router.db_for_write(cls) or "default"
-        
-        from .service import SequenceService
-        return SequenceService(using=using)
+        from .utils import get_sequence_service
+        return get_sequence_service(using=using)
 
     # ---------------------------------------------------------
     # Allocation
     # ---------------------------------------------------------
 
     @classmethod
-    def next_value(cls, name, *, scope=None, using=None):
+    def next_sequence(cls, name, *, scope=None, using=None):
         """
-        Allocate the next value from a model sequence.
+        Allocate the next value from a model sequence_field.
         """
-        field = cls.sequence(name)
+        field = cls.sequence_field(name)
 
         if scope is None:
             scope = field.sequence_scope
@@ -59,34 +93,11 @@ class SequenceModel(models.Model):
         )
 
     @classmethod
-    def next_values(
-        cls,
-        name,
-        count,
-        *,
-        scope=None,
-        using=None,
-    ):
+    def current_sequence(cls, name, *, scope=None, using=None):
         """
-        Allocate multiple values from a model sequence.
+        Retrieve the current value of a model sequence_field.
         """
-        field = cls.sequence(name)
-
-        if scope is None:
-            scope = field.sequence_scope
-
-        return cls.sequence_service(using).next_values(
-            field.sequence_name,
-            count,
-            scope=scope,
-        )
-
-    @classmethod
-    def current_value(cls, name, *, scope=None, using=None):
-        """
-        Retrieve the current value of a model sequence.
-        """
-        field = cls.sequence(name)
+        field = cls.sequence_field(name)
 
         if scope is None:
             scope = field.sequence_scope
@@ -106,22 +117,12 @@ class SequenceModel(models.Model):
 
         Existing values are preserved.
         """
-        field = self.__class__.sequence(name)
+        field = self.__class__.sequence_field(name)
 
         current = getattr(self, field.attname)
 
         if current is not None:
             return current
-
-        using = (
-            using
-            or self._state.db
-            or router.db_for_write(
-                self.__class__,
-                instance=self,
-            )
-            or "default"
-        )
 
         value = self.__class__.sequence_service(
             using
@@ -145,15 +146,11 @@ class SequenceModel(models.Model):
         """
         using = kwargs.get("using")
 
-        if using is None:
-            using = self._state.db or router.db_for_write(
-                self.__class__,
-                instance=self,
-            ) or "default"
-
         self._sequence_using = using
 
         try:
             return super().save(*args, **kwargs)
         finally:
             self.__dict__.pop("_sequence_using", None)
+
+  

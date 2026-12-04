@@ -36,8 +36,8 @@ class SequenceManager(models.Manager):
         if not fields:
             return objs
 
-        from .service import SequenceService
-        service = SequenceService(using=using)
+        from .utils import get_sequence_service
+        service = get_sequence_service(using=using)
 
         for field in fields:
             pending = [

@@ -2,7 +2,7 @@
 
 import django.db.models.deletion
 import django.utils.timezone
-import djangospice.db.serialization
+import djangospice.db.mixins
 import model_utils.fields
 import uuid
 from django.db import migrations, models
@@ -42,7 +42,7 @@ class Migration(migrations.Migration):
                 'ordering': ('key',),
                 'indexes': [models.Index(fields=['status'], name='apps_appins_status_d9e30d_idx'), models.Index(fields=['enabled'], name='apps_appins_enabled_4d2aa1_idx')],
             },
-            bases=(djangospice.db.serialization.SerializesModels, models.Model),
+            bases=(djangospice.db.mixins.SerializesModels, models.Model),
         ),
         migrations.CreateModel(
             name='AppInstallation',
@@ -61,7 +61,7 @@ class Migration(migrations.Migration):
             options={
                 'ordering': ('-started_at',),
             },
-            bases=(djangospice.db.serialization.SerializesModels, models.Model),
+            bases=(djangospice.db.mixins.SerializesModels, models.Model),
         ),
         migrations.CreateModel(
             name='AppDependency',
@@ -78,6 +78,6 @@ class Migration(migrations.Migration):
                 'ordering': ('dependency_key',),
                 'constraints': [models.UniqueConstraint(fields=('app', 'dependency_key'), name='unique_app_dependency')],
             },
-            bases=(djangospice.db.serialization.SerializesModels, models.Model),
+            bases=(djangospice.db.mixins.SerializesModels, models.Model),
         ),
     ]

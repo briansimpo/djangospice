@@ -1,5 +1,5 @@
 from .models import BaseModel, OptionModel, Versionable
-from .serialization import SerializesModels
+from .mixins import SerializesModels
 from .utils import get_object
 
 __all__ = [

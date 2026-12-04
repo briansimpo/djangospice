@@ -11,7 +11,7 @@ from ..exceptions import (
     SequenceConfigurationError,
     SequenceNotFound,
 )
-from ..models import SequenceRecord, SequenceState
+
 from .base import BaseSequenceBackend
 
 
@@ -36,6 +36,7 @@ class CounterSequenceBackend(BaseSequenceBackend):
     # ---------------------------------------------------------
 
     def _record(self, definition):
+        from ..models import SequenceRecord
         try:
             record = (
                 SequenceRecord.objects.using(self.using)
@@ -86,6 +87,7 @@ class CounterSequenceBackend(BaseSequenceBackend):
             )
 
     def _state(self, definition):
+        from ..models import SequenceState
         try:
             return (
                 SequenceState.objects.using(self.using)
@@ -112,6 +114,7 @@ class CounterSequenceBackend(BaseSequenceBackend):
         The initial current_value is NULL. This represents a
         sequence that has not allocated any values yet.
         """
+        from ..models import  SequenceState
 
         record = self._record(definition)
 
@@ -147,6 +150,7 @@ class CounterSequenceBackend(BaseSequenceBackend):
 
         SequenceRecord is managed separately by the registry.
         """
+        from ..models import SequenceState
 
         record = self._record(definition)
 
@@ -160,6 +164,7 @@ class CounterSequenceBackend(BaseSequenceBackend):
         """
         Check whether the registered sequence has counter state.
         """
+        from ..models import SequenceState
 
         return SequenceState.objects.using(self.using).filter(
             sequence__database_alias=self.using,
@@ -231,6 +236,7 @@ class CounterSequenceBackend(BaseSequenceBackend):
         The state read and conditional update are performed within
         the same transaction.
         """
+        from ..models import SequenceState
 
         with transaction.atomic(using=self.using):
             state = self._state(definition)
@@ -398,6 +404,7 @@ class CounterSequenceBackend(BaseSequenceBackend):
         )
 
     def _reset_once(self, definition, value):
+        from ..models import SequenceState
         with transaction.atomic(using=self.using):
             state = self._state(definition)
             previous_value = state.current_value

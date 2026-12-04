@@ -142,7 +142,7 @@ class SequenceRegistry:
                 "Explicit reactivation is required."
             )
 
-        existing_definition = self._to_definition(record)
+        existing_definition = self.to_definition(record)
 
         if existing_definition.matches(definition):
             if record.backend != resolved_backend:
@@ -173,7 +173,7 @@ class SequenceRegistry:
     def get(self, name, scope=None):
         record = self.get_record(name, scope)
 
-        return self._to_definition(record)
+        return self.to_definition(record)
 
     def get_record(self, name, scope=None):
         record = self._get_record_or_none(name, scope)
@@ -217,7 +217,7 @@ class SequenceRegistry:
         if record is None:
             return None
 
-        return self._to_definition(record)
+        return self.to_definition(record)
 
     # ---------------------------------------------------------
     # Reactivation
@@ -234,7 +234,7 @@ class SequenceRegistry:
             record = self.get_record_including_inactive(name, scope)
 
             if record.is_active:
-                return self._to_definition(record)
+                return self.to_definition(record)
 
             self.queryset.filter(pk=record.pk).update(
                 is_active=True,
@@ -288,7 +288,7 @@ class SequenceRegistry:
         )
 
         return tuple(
-            self._to_definition(record)
+            self.to_definition(record)
             for record in queryset.order_by("name", "scope")
         )
 
@@ -379,7 +379,7 @@ class SequenceRegistry:
         return f"{scope}:{name}" if scope else name
 
     @staticmethod
-    def _to_definition(record):
+    def to_definition(record):
         return SequenceDefinition(
             name=record.name,
             scope=record.scope or None,

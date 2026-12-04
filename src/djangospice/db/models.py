@@ -12,8 +12,8 @@ from model_utils.models import TimeStampedModel, UUIDModel
 from django.db import models
 from django.core.exceptions import ValidationError
 from djangospice.core.datatypes import DataType
-from djangospice.sequence.mixins import SequenceModel
-from .serialization import SerializesModels
+from djangospice.sequence.mixins import SequenceMixin
+from .mixins import SerializesModels
 
 
 
@@ -197,7 +197,7 @@ class BaseModel(SerializesModels, UUIDModel, TimeStampedModel, DirtyFields, File
         abstract = True
 
   
-class OptionModel(BaseModel, SequenceModel):
+class OptionModel(BaseModel, SequenceMixin):
     SEPARATOR = "_"
     name = models.CharField(max_length=255, unique=True)
     value = models.CharField(max_length=255, blank=True, null=True)

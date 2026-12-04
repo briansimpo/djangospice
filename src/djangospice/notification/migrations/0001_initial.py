@@ -2,7 +2,7 @@
 
 import django.db.models.deletion
 import django.utils.timezone
-import djangospice.db.serialization
+import djangospice.db.mixins
 import jsonfield.fields
 import model_utils.fields
 import uuid
@@ -48,7 +48,7 @@ class Migration(migrations.Migration):
                 'verbose_name_plural': 'Notifications',
                 'ordering': ('-timestamp',),
             },
-            bases=(djangospice.db.serialization.SerializesModels, models.Model),
+            bases=(djangospice.db.mixins.SerializesModels, models.Model),
         ),
         migrations.CreateModel(
             name='NotificationAction',
@@ -70,7 +70,7 @@ class Migration(migrations.Migration):
                 ('completed_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='completed_notification_actions', to=settings.AUTH_USER_MODEL)),
                 ('notification', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='actions', to='notification.notification')),
             ],
-            bases=(djangospice.db.serialization.SerializesModels, models.Model),
+            bases=(djangospice.db.mixins.SerializesModels, models.Model),
         ),
         migrations.CreateModel(
             name='NotificationDelivery',
@@ -94,7 +94,7 @@ class Migration(migrations.Migration):
             options={
                 'ordering': ('-created',),
             },
-            bases=(djangospice.db.serialization.SerializesModels, models.Model),
+            bases=(djangospice.db.mixins.SerializesModels, models.Model),
         ),
         migrations.AddIndex(
             model_name='notification',

@@ -175,8 +175,8 @@ class SequenceField(models.BigIntegerField):
             or "default"
         )
 
-        from .service import SequenceService
-        value = SequenceService(using=using).next_value(
+        from .utils import get_sequence_service
+        value = get_sequence_service(using=using).next_value(
             self.sequence_name,
             scope=self.sequence_scope,
         )

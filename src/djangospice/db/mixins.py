@@ -1,41 +1,14 @@
-
 from __future__ import annotations
 
-import uuid
 import json
 from typing import Any, Iterable
-from decimal import Decimal
-from datetime import datetime, date, time
 
 from django.db import models
 from django.core.exceptions import ObjectDoesNotExist
-from django.core.serializers.json import DjangoJSONEncoder
-from django.utils.functional import Promise
 
-from djangospice.core.serializer import serialize
+from djangospice.core.serializer import serialize, deserialize
 from djangospice.core.serializer import ModelReference
 
-
-class ModelJSONEncoder(DjangoJSONEncoder):
-    """
-    Standard JSON encoder fallback to ensure custom types safely encode to JSON.
-    """
-    def default(self, obj: Any) -> Any:
-        if isinstance(obj, (datetime, date, time)):
-            return obj.isoformat()
-        if isinstance(obj, Decimal):
-            return str(obj)
-        if isinstance(obj, uuid.UUID):
-            return str(obj)
-        if isinstance(obj, Promise):
-            return str(obj)
-        if hasattr(obj, "url"):
-            try:
-                return obj.url if obj else None
-            except ValueError:
-                return None
-        return super().default(obj)
-    
 
 class SerializesModels:
     """
@@ -206,7 +179,6 @@ class SerializesModels:
 
         Resolves an existing database record.
         """
-        from djangospice.core.serializer import deserialize
 
         instance = deserialize(value)
 
