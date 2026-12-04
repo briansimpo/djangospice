@@ -1,6 +1,6 @@
 from datetime import datetime
-from djangospice.queues.dispatcher import JobDispatcher
-from djangospice.queues.options import DispatchOptions
+from djangospice.queue.dispatcher import JobDispatcher
+from djangospice.queue.options import DispatchOptions
 
 from .jobs import SendMail
 from .message import MailMessage

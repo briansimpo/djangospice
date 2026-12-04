@@ -6,7 +6,7 @@ from django.db import models
 from .enums import JobStatus
 
 
-class JobExecution(BaseModel):
+class Job(BaseModel):
     """Persistent record of a dispatched job."""
 
     job_name = models.CharField(max_length=255)
@@ -47,6 +47,8 @@ class JobExecution(BaseModel):
     finished_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
+        verbose_name = "Job"
+        verbose_name_plural = "jobs"
         indexes = [
             models.Index(fields=["status", "created"]),
             models.Index(fields=["job_name", "created"]),
@@ -54,7 +56,7 @@ class JobExecution(BaseModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["scope", "key"],
-                name="jobs_unique_key",
+                name="job_unique_key",
             ),
         ]
 

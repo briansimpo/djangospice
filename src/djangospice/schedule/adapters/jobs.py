@@ -5,7 +5,7 @@ from typing import Any
 
 from django.utils.module_loading import import_string
 
-from djangospice.queues import Queue, Queueable
+from djangospice.queue import Queue, Queueable
 
 from ..enums import ScheduleType
 from ..definition import TaskDefinition

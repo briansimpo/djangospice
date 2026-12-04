@@ -5,7 +5,7 @@ import tablib
 
 from djangospice.core.payload import Payload
 from djangospice.core.resolvers import resolve_class
-from djangospice.queues import Job
+from djangospice.queue import Job
 from djangospice.resources import BaseResource
 
 from .service import ImportService

@@ -16,7 +16,7 @@ from .enums import JobStatus
 class JobPersistence:
     
     """
-    Central service for managing JobExecution records.
+    Central service for managing Job records.
 
     All job execution persistence should go through this service.
     """
@@ -70,23 +70,23 @@ class JobPersistence:
 
     @classmethod
     def create(cls, **data: Any):
-        from .models import JobExecution
-        return JobExecution.objects.create(**data)
+        from .models import Job
+        return Job.objects.create(**data)
 
     @classmethod
     def get(cls, execution_id: Any):
-        from .models import JobExecution
-        return JobExecution.objects.get(pk=execution_id)
+        from .models import Job
+        return Job.objects.get(pk=execution_id)
 
     @classmethod
     def find(cls, **filters: Any):
-        from .models import JobExecution
-        return JobExecution.objects.filter(**filters).first()
+        from .models import Job
+        return Job.objects.filter(**filters).first()
 
     @classmethod
     def list(cls, **filters: Any) -> QuerySet:
-        from .models import JobExecution
-        return JobExecution.objects.filter(**filters)
+        from .models import Job
+        return Job.objects.filter(**filters)
 
 
     @classmethod
@@ -101,7 +101,7 @@ class JobPersistence:
         scope: str | None = None,
         key: str | None = None,
     ):
-        from .models import JobExecution
+        from .models import Job
 
         defaults = {
             "id": job_id,
@@ -119,7 +119,7 @@ class JobPersistence:
                 "An idempotency scope is required when a key is provided."
             )
 
-        execution, created = JobExecution.objects.get_or_create(
+        execution, created = Job.objects.get_or_create(
             scope=scope,
             key=key,
             defaults=defaults,
@@ -136,7 +136,7 @@ class JobPersistence:
 
     @classmethod
     def update(cls, execution_id: Any, **data: Any):
-        from .models import JobExecution
+        from .models import Job
         allowed = {
             "job_name",
             "job_path",
@@ -154,7 +154,7 @@ class JobPersistence:
             )
 
         with transaction.atomic():
-            execution = JobExecution.objects.select_for_update().get(
+            execution = Job.objects.select_for_update().get(
                 pk=execution_id
             )
 
@@ -169,10 +169,10 @@ class JobPersistence:
     
     @classmethod
     def transition(cls, execution_id: Any, status: str, **data: Any):
-        from .models import JobExecution
+        from .models import Job
 
         with transaction.atomic():
-            execution = JobExecution.objects.select_for_update().get(
+            execution = Job.objects.select_for_update().get(
                 pk=execution_id
             )
 
@@ -271,9 +271,9 @@ class JobPersistence:
 
     @classmethod
     def cancelling(cls, execution_id: Any):
-        from .models import JobExecution
+        from .models import Job
         with transaction.atomic():
-            execution = JobExecution.objects.select_for_update().get(
+            execution = Job.objects.select_for_update().get(
                 pk=execution_id
             )
 

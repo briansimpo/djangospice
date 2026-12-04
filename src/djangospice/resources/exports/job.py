@@ -4,7 +4,7 @@ from typing import Any
 from django.core.files.storage import default_storage
 
 from djangospice.core.payload import Payload
-from djangospice.queues import Job
+from djangospice.queue import Job
 from djangospice.resources import BaseResource
 
 from .service import ExportService

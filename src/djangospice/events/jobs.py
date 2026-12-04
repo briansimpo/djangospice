@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from djangospice.core.resolvers import resolve_class
-from djangospice.queues import Job
+from djangospice.queue import Job
 
 from .event import Event
 from .listener import EventListener

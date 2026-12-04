@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
 from typing import Any
+from collections.abc import Iterable
 from dataclasses import dataclass
 from django.apps import apps
 from django.core.exceptions import ObjectDoesNotExist, AppRegistryNotReady
-from django.db import models
 from django.db.models import Case, IntegerField, QuerySet, When
+from django.db import models
+
 
 logger = logging.getLogger(__name__)
 

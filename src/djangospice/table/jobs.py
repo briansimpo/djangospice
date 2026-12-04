@@ -8,7 +8,7 @@ import django_tables2 as tables
 
 from django.db import models
 
-from djangospice.queues import Job
+from djangospice.queue import Job
 
 from .builders import TableBuilder
 from .exporter import TableExporter

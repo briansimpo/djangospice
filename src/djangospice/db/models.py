@@ -3,44 +3,19 @@ from __future__ import annotations
 import os
 import re
 import json
-import uuid
 import semver
 from slugify import slugify
-from typing import Any
 
 from decimal import Decimal
 from datetime import datetime, date, time
 from model_utils.models import TimeStampedModel, UUIDModel
-from django.core.serializers.json import DjangoJSONEncoder
-from django.utils.functional import Promise
-from django.db import connection, models
+from django.db import models
 from django.core.exceptions import ValidationError
 from djangospice.core.datatypes import DataType
-from .managers import SequenceManager
-from .mixins import SerializesModels
+from djangospice.sequence.mixins import SequenceModel
+from .serialization import SerializesModels
 
 
-
-class ModelJSONEncoder(DjangoJSONEncoder):
-    """
-    Standard JSON encoder fallback to ensure custom types safely encode to JSON.
-    """
-    def default(self, obj: Any) -> Any:
-        if isinstance(obj, (datetime, date, time)):
-            return obj.isoformat()
-        if isinstance(obj, Decimal):
-            return str(obj)
-        if isinstance(obj, uuid.UUID):
-            return str(obj)
-        if isinstance(obj, Promise):
-            return str(obj)
-        if hasattr(obj, "url"):
-            try:
-                return obj.url if obj else None
-            except ValueError:
-                return None
-        return super().default(obj)
-    
 
 class DirtyFields(models.Model):
     """
@@ -175,36 +150,6 @@ class FileFields(models.Model):
         super().delete(*args, **kwargs)
 
 
-class SequenceField(models.Model):
-    seq_number = models.BigIntegerField(blank=True, null=True, db_index=True, editable=False)
-
-    objects = SequenceManager()
-
-    class Meta:
-        abstract = True
-
-    def save(self, *args, **kwargs):
-        # Only generate sequence if creating a new object
-        if self._state.adding and self.seq_number is None:
-            self.seq_number = self._generate_sequence_number()
-        super().save(*args, **kwargs)
-
-    def _generate_sequence_number(self):
-        """
-        Thread-safe sequence generation using PostgreSQL sequences.
-        """
-        sequence_name = f"{self._meta.app_label}_{self._meta.model_name.lower()}_seq_number"
-
-        with connection.cursor() as cursor:
-            # Create sequence if it doesn't exist
-            cursor.execute(f"CREATE SEQUENCE IF NOT EXISTS {sequence_name} START 1;")
-            # Get next value atomically
-            cursor.execute(f"SELECT nextval('{sequence_name}')")
-            next_seq = cursor.fetchone()[0]
-
-        return next_seq
-
-
 class PermissionModelBase(models.base.ModelBase):
     DEFAULT_ACTIONS = ["view", "add", "change", "delete"]
 
@@ -251,131 +196,8 @@ class BaseModel(SerializesModels, UUIDModel, TimeStampedModel, DirtyFields, File
     class Meta:
         abstract = True
 
-    def _serialize_value(self, value: Any) -> Any:
-        """
-        Converts Python types, dates, decimals, and files into JSON primitives.
-        """
-        if value is None:
-            return None
-        if isinstance(value, (datetime, date, time)):
-            return value.isoformat()
-        if isinstance(value, Decimal):
-            return str(value)
-        if isinstance(value, uuid.UUID):
-            return str(value)
-        if isinstance(value, Promise):  # Safe handling of lazy translations
-            return str(value)
-        
-        # Safe evaluation of FileField/ImageField URLs
-        if hasattr(value, "url"):
-            try:
-                return value.url if value else None
-            except ValueError:
-                return None
-                
-        return value
-
-    def to_dict(
-        self, 
-        include: set[str] | list[str] | None = None, 
-        exclude: set[str] | list[str] | None = None, 
-        depth: int = 0, 
-        max_depth: int = 1, 
-        include_m2m: bool = False
-    ) -> dict[str, Any]:
-        """
-        Serializes the model instance into a dictionary representation.
-        Optimized to strictly avoid unnecessary database evaluations.
-        """
-        data = {}
-        exclude_set = set(exclude or [])
-        include_set = set(include) if include else None
-
-        # 1. Standard and Forward Relationship Fields
-        for field in self._meta.fields:
-            field_name = field.name
-
-            if (include_set and field_name not in include_set) or (field_name in exclude_set):
-                continue
-
-            # ---------- ForeignKey / OneToOne Fields ----------
-            if isinstance(field, (models.ForeignKey, models.OneToOneField)):
-                # OPTIMIZATION: Read the DB attribute name directly (e.g., 'customer_id')
-                # to prevent Django from executing a SQL query to load the related model.
-                db_value = getattr(self, field.attname)
-
-                if db_value is None:
-                    data[field_name] = None
-                    continue
-
-                if depth < max_depth:
-                    try:
-                        # Only hit the DB to resolve the instance if we intend to recurse
-                        relation_instance = getattr(self, field_name)
-                    except Exception:  # Catches RelatedObjectDoesNotExist
-                        data[field_name] = None
-                        continue
-
-                    if relation_instance and hasattr(relation_instance, "to_dict"):
-                        data[field_name] = relation_instance.to_dict(
-                            depth=depth + 1,
-                            max_depth=max_depth,
-                        )
-                    else:
-                        data[field_name] = self._serialize_value(db_value)
-                else:
-                    # If we don't recurse, return the raw ID/PK immediately (0 DB queries)
-                    data[field_name] = self._serialize_value(db_value)
-
-            # ---------- Standard Local Fields ----------
-            else:
-                try:
-                    value = getattr(self, field_name)
-                except Exception:
-                    data[field_name] = None
-                    continue
-                data[field_name] = self._serialize_value(value)
-
-        # ---------- Refined ManyToMany Fields ----------
-        if include_m2m:
-            for field in self._meta.many_to_many:
-                if (include_set and field.name not in include_set) or (field.name in exclude_set):
-                    continue
-
-                # OPTIMIZATION: Check if M2M objects are already prefetched to prevent N+1 hits
-                prefetched_cache = getattr(self, "_prefetched_objects_cache", {})
-                if field.name in prefetched_cache:
-                    queryset = prefetched_cache[field.name]
-                    # Since it is already loaded in memory, read `.pk` from the active instances
-                    data[field.name] = [self._serialize_value(obj.pk) for obj in queryset]
-                else:
-                    # OPTIMIZATION: If not prefetched, use .values_list('pk') to run a lightning-fast
-                    # query that pulls *only* the primary keys, avoiding model instantiation overhead.
-                    data[field.name] = [
-                        self._serialize_value(pk)
-                        for pk in getattr(self, field.name).values_list("pk", flat=True)
-                    ]
-
-        return data
-
-    def to_json(self, indent: int | None = None, **kwargs) -> str:
-        """
-        Returns a JSON string representation of the model.
-        Accepts all argument filters supported by to_dict.
-        """
-        dict_args = {
-            "include": kwargs.pop("include", None),
-            "exclude": kwargs.pop("exclude", None),
-            "depth": kwargs.pop("depth", 0),
-            "max_depth": kwargs.pop("max_depth", 1),
-            "include_m2m": kwargs.pop("include_m2m", False),
-        }
-        
-        data = self.to_dict(**dict_args)
-        return json.dumps(data, cls=ModelJSONEncoder, indent=indent)
-
-
-class OptionModel(BaseModel, SequenceField):
+  
+class OptionModel(BaseModel, SequenceModel):
     SEPARATOR = "_"
     name = models.CharField(max_length=255, unique=True)
     value = models.CharField(max_length=255, blank=True, null=True)

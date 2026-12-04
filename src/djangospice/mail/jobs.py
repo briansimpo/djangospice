@@ -1,10 +1,9 @@
-from djangospice.queues.queueable import Queueable
-from djangospice.queues.mixins import ShouldQueue
+from djangospice.queue import Job
 
 from .message import MailMessage
 
 
-class SendMail(Queueable, ShouldQueue):
+class SendMail(Job):
     """
     Queueable email delivery job.
     """
