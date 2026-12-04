@@ -1,10 +1,8 @@
-"""Generator for scaffolding Djangospice applications."""
-
-from .base import BaseGenerator
+from .generator import Generator
 from .utils import safe_path
 
 
-class PackageGenerator(BaseGenerator):
+class PackageGenerator(Generator):
     """Generate the standard directory structure for a Djangospice application."""
 
     generator_name = "app"

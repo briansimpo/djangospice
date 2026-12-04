@@ -1,11 +1,11 @@
 
 from pathlib import Path
 
-from .base import BaseGenerator
+from .generator import Generator
 from .utils import safe_path
 
 
-class ModuleGenerator(BaseGenerator):
+class ModuleGenerator(Generator):
 
     module_directory = None
 

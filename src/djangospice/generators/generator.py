@@ -12,7 +12,7 @@ from .utils import (
 )
 
 
-class BaseGenerator(ABC):
+class Generator(ABC):
 
     generator_name = None
     aliases = ()

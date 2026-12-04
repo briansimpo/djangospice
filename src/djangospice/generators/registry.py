@@ -1,4 +1,4 @@
-from .base import BaseGenerator
+from .generator import Generator
 
 
 class GeneratorRegistry:
@@ -13,10 +13,10 @@ class GeneratorRegistry:
             raise ValueError("Generator name is required.")
 
         if not isinstance(generator, type) or not issubclass(
-            generator, BaseGenerator
+            generator, Generator
         ):
             raise TypeError(
-                "A generator must be a class derived from BaseGenerator."
+                "A generator must be a class derived from Generator."
             )
 
         key = name.strip().lower()

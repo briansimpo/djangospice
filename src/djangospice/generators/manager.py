@@ -1,3 +1,6 @@
+import os
+import stat
+import tempfile
 
 from pathlib import Path
 
@@ -6,24 +9,24 @@ from .registry import registry
 
 class GeneratorManager:
     """
-    Resolves and executes registered generators.
+    Resolve and execute registered generators.
 
-    Supports related scaffold generation:
+    All generators prepare artifacts without writing to disk.
+    The manager validates and commits those artifacts as a single
+    filesystem transaction.
+
+    Supports related generation:
 
         event EventName --listener ListenerName
         listener ListenerName --event EventName
-
-    Related generators are prepared and validated before any files
-    are written.
     """
 
     def __init__(self, project_root=None):
+        """Initialize the manager with the project root."""
         self.project_root = Path(project_root or Path.cwd()).resolve()
 
     def generate(self, generator, name, **options):
-        """
-        Generate an artifact, optionally with a related artifact.
-        """
+        """Generate an artifact, optionally with a related artifact."""
         generator = generator.lower()
 
         listener_name = options.pop("listener", None)
@@ -67,6 +70,7 @@ class GeneratorManager:
         listener_name,
         event_name,
     ):
+        """Validate options for related event and listener generation."""
         if listener_name and generator != "event":
             raise ValueError(
                 "--listener can only be used with the event generator."
@@ -88,6 +92,26 @@ class GeneratorManager:
         if event_name and not event_name.strip():
             raise ValueError("Event name cannot be empty.")
 
+    def _generate_one(self, generator, name, options):
+        """Prepare, validate and commit a single generator."""
+        prepared = self._prepare_generator(
+            generator,
+            name,
+            options,
+        )
+
+        if options.get("dry_run"):
+            return prepared["result"]
+
+        self._validate_prepared(
+            [prepared],
+            options,
+        )
+
+        self._commit_all([prepared])
+
+        return prepared["result"]
+
     def _generate_pair(
         self,
         first_generator,
@@ -97,9 +121,7 @@ class GeneratorManager:
         second_options,
         options,
     ):
-        """
-        Prepare, validate and commit two related generators.
-        """
+        """Prepare and commit two related generators transactionally."""
         first = self._prepare_generator(
             first_generator,
             first_name,
@@ -123,18 +145,7 @@ class GeneratorManager:
             )
 
         self._validate_prepared(prepared, options)
-
-        committed = []
-
-        try:
-            for item in prepared:
-                committed.extend(
-                    self._commit(item)
-                )
-
-        except Exception:
-            self._rollback(committed)
-            raise
+        self._commit_all(prepared)
 
         return self._combine_results(
             *(item["result"] for item in prepared)
@@ -142,10 +153,10 @@ class GeneratorManager:
 
     def _prepare_generator(self, generator, name, options):
         """
-        Instantiate and execute a generator in dry-run mode.
+        Instantiate a generator and prepare its output artifacts.
 
-        Generators must respect dry_run and return their planned
-        output paths without writing files.
+        Preparation always runs in dry-run mode. Generators must not
+        perform filesystem writes from their generate() methods.
         """
         generator_class = self._resolve(generator)
 
@@ -165,43 +176,85 @@ class GeneratorManager:
             instance.generate(),
         )
 
-        files = []
+        if hasattr(instance, "prepared_artifacts"):
+            artifacts = instance.prepared_artifacts()
+        else:
+            artifacts = result.get("artifacts", [])
 
-        for file_path in result["files"]:
-            path = Path(file_path)
+        if not artifacts:
+            raise ValueError(
+                f"Generator '{generator}' did not prepare any artifacts. "
+                "Generators must use prepare_file() or "
+                "prepare_artifact() instead of writing files directly."
+            )
 
-            if not path.is_absolute():
-                path = self.project_root / path
+        normalized_artifacts = []
 
-            path = path.resolve()
-
-            if not path.is_relative_to(self.project_root):
-                raise ValueError(
-                    f"Generator '{generator}' attempted to write "
-                    f"outside the project directory: {path}"
+        for artifact in artifacts:
+            if not isinstance(artifact, dict):
+                raise TypeError(
+                    f"Generator '{generator}' returned an invalid artifact."
                 )
 
-            files.append(path)
+            if "path" not in artifact or "content" not in artifact:
+                raise ValueError(
+                    f"Generator '{generator}' returned an artifact "
+                    "without a path or content."
+                )
 
-        result["files"] = [str(path) for path in files]
+            path = self._normalize_path(artifact["path"])
+            content = artifact["content"]
+
+            if not isinstance(content, str):
+                raise TypeError(
+                    f"Artifact content must be a string: {path}"
+                )
+
+            normalized_artifacts.append({
+                "path": path,
+                "content": content,
+            })
+
+        files = [str(item["path"]) for item in normalized_artifacts]
+
+        result["files"] = files
+        result["artifacts"] = normalized_artifacts
 
         return {
             "generator": generator,
             "name": name,
             "instance": instance,
             "result": result,
-            "files": files,
+            "artifacts": normalized_artifacts,
+            "files": [item["path"] for item in normalized_artifacts],
         }
 
+    def _normalize_path(self, path):
+        """Resolve an artifact path and prevent project-root escape."""
+        path = Path(path)
+
+        if not path.is_absolute():
+            path = self.project_root / path
+
+        path = path.resolve()
+
+        if not path.is_relative_to(self.project_root):
+            raise ValueError(
+                f"Generator attempted to write outside the project "
+                f"directory: {path}"
+            )
+
+        return path
+
     def _validate_prepared(self, prepared, options):
-        """
-        Validate all planned output paths before committing.
-        """
+        """Validate every artifact before any filesystem writes occur."""
         seen = set()
         force = options.get("force", False)
 
         for item in prepared:
-            for path in item["files"]:
+            for artifact in item["artifacts"]:
+                path = artifact["path"]
+
                 if path in seen:
                     raise ValueError(
                         f"Multiple generators target the same file: {path}"
@@ -209,83 +262,212 @@ class GeneratorManager:
 
                 seen.add(path)
 
+                if path.exists() and path.is_dir():
+                    raise IsADirectoryError(
+                        f"Output path is a directory: {path}"
+                    )
+
                 if path.exists() and not force:
                     raise FileExistsError(
                         f"File already exists: {path}. "
                         "Use --force to overwrite it."
                     )
 
-                if path.exists() and path.is_dir():
-                    raise IsADirectoryError(
-                        f"Output path is a directory: {path}"
+    def _commit_all(self, prepared):
+        """
+        Commit all prepared artifacts as one filesystem transaction.
+
+        Existing files are backed up in memory before replacement.
+        If any operation fails, changes are rolled back in reverse order.
+        """
+        journal = []
+        created_directories = []
+        temporary_files = []
+
+        try:
+            for item in prepared:
+                for artifact in item["artifacts"]:
+                    path = artifact["path"]
+                    content = artifact["content"]
+
+                    self._create_parent_directories(
+                        path.parent,
+                        created_directories,
                     )
 
-    def _commit(self, item):
-        """
-        Commit one prepared generator.
+                    existed = path.exists()
+                    original_content = None
+                    original_mode = None
 
-        Returns paths that were newly created, for rollback.
-        """
-        instance = item["instance"]
-        result = item["result"]
+                    if existed:
+                        original_content = path.read_bytes()
+                        original_mode = stat.S_IMODE(
+                            path.stat().st_mode
+                        )
 
-        # The generator has already rendered its output during
-        # preparation. It must support committing that prepared
-        # result without changing its planned paths.
-        if hasattr(instance, "commit"):
-            instance.commit(result)
-        else:
-            raise TypeError(
-                f"Generator '{item['generator']}' must implement "
-                "commit(result) to support related generation."
+                    entry = {
+                        "path": path,
+                        "existed": existed,
+                        "content": original_content,
+                        "mode": original_mode,
+                    }
+
+                    # Record the operation before replacement so that
+                    # rollback can recover from a failed replacement.
+                    journal.append(entry)
+
+                    temporary_path = self._write_temporary_file(
+                        path,
+                        content,
+                        original_mode,
+                    )
+
+                    temporary_files.append(temporary_path)
+
+                    os.replace(
+                        temporary_path,
+                        path,
+                    )
+
+                    temporary_files.remove(temporary_path)
+
+        except Exception:
+            self._rollback(
+                journal,
+                created_directories,
+            )
+            raise
+
+        finally:
+            self._cleanup_temporary_files(temporary_files)
+
+    def _create_parent_directories(self, directory, created_directories):
+        """Create missing parent directories and record them for rollback."""
+        missing = []
+
+        current = directory
+
+        while (
+            current != self.project_root
+            and not current.exists()
+        ):
+            missing.append(current)
+            current = current.parent
+
+        if current != self.project_root and not current.is_dir():
+            raise NotADirectoryError(
+                f"Parent path is not a directory: {current}"
             )
 
-        return item["files"]
+        for path in reversed(missing):
+            path.mkdir()
+            created_directories.append(path)
 
     @staticmethod
-    def _rollback(paths):
-        """
-        Remove files created during a failed paired operation.
-        """
-        for path in reversed(paths):
+    def _write_temporary_file(target, content, mode=None):
+        """Write content to a temporary file beside its destination."""
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{target.name}.",
+            suffix=".tmp",
+            dir=target.parent,
+        )
+
+        temporary_path = Path(temporary_name)
+
+        try:
+            with os.fdopen(
+                descriptor,
+                "w",
+                encoding="utf-8",
+                newline="",
+            ) as temporary_file:
+                temporary_file.write(content)
+                temporary_file.flush()
+                os.fsync(temporary_file.fileno())
+
+            if mode is not None:
+                temporary_path.chmod(mode)
+
+            return temporary_path
+
+        except Exception:
             try:
-                if path.is_file():
-                    path.unlink()
+                os.close(descriptor)
             except OSError:
                 pass
 
-    
-    def _generate_one(self, generator, name, options):
-        """Prepare, validate and commit a single generator."""
-        prepared = self._prepare_generator(
-            generator,
-            name,
-            options,
-        )
-
-        if options.get("dry_run"):
-            return prepared["result"]
-
-        self._validate_prepared(
-            [prepared],
-            options,
-        )
-
-        committed = []
-
-        try:
-            committed.extend(
-                self._commit(prepared)
-            )
-        except Exception:
-            self._rollback(committed)
+            temporary_path.unlink(missing_ok=True)
             raise
 
-        return prepared["result"]
+    def _rollback(self, journal, created_directories):
+        """Restore overwritten files and remove newly created files."""
+        for entry in reversed(journal):
+            path = entry["path"]
 
+            try:
+                if entry["existed"]:
+                    self._restore_file(
+                        path,
+                        entry["content"],
+                        entry["mode"],
+                    )
+                else:
+                    path.unlink(missing_ok=True)
+
+            except OSError:
+                # Continue attempting to restore the remaining files.
+                pass
+
+        for directory in reversed(created_directories):
+            try:
+                directory.rmdir()
+            except OSError:
+                # Non-empty directories are deliberately preserved.
+                pass
+
+    @staticmethod
+    def _restore_file(path, content, mode):
+        """Atomically restore a previously overwritten file."""
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{path.name}.",
+            suffix=".rollback",
+            dir=path.parent,
+        )
+
+        temporary_path = Path(temporary_name)
+
+        try:
+            with os.fdopen(descriptor, "wb") as temporary_file:
+                temporary_file.write(content)
+                temporary_file.flush()
+                os.fsync(temporary_file.fileno())
+
+            if mode is not None:
+                temporary_path.chmod(mode)
+
+            os.replace(temporary_path, path)
+
+        except Exception:
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
+
+            temporary_path.unlink(missing_ok=True)
+            raise
+
+    @staticmethod
+    def _cleanup_temporary_files(paths):
+        """Remove any temporary files left after a failed operation."""
+        for path in paths:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     @staticmethod
     def _resolve(generator):
+        """Resolve a generator name to its registered generator class."""
         generator_class = registry.get(generator)
 
         if generator_class is None:
@@ -297,12 +479,10 @@ class GeneratorManager:
             )
 
         return generator_class
-    
+
     @staticmethod
     def _normalize_result(generator, result):
-        """
-        Normalize generator output into a consistent result.
-        """
+        """Normalize generator output into a consistent result dictionary."""
         if isinstance(result, dict):
             if "files" not in result:
                 raise ValueError(
@@ -326,9 +506,7 @@ class GeneratorManager:
 
     @staticmethod
     def _combine_results(*results):
-        """
-        Combine the results of multiple generators.
-        """
+        """Combine the results of multiple generators."""
         files = []
 
         for result in results:
