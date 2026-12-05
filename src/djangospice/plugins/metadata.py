@@ -1,46 +1,7 @@
 import re
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
-from .utils import verbose_case
-
-
-@dataclass
-class DjangoAppConfig:
-    class_name: str
-    module_name: str
-    module_label: str
-    verbose_name: str
-
-    def to_dict(self) -> dict:
-        data = asdict(self)
-        return data
-
-
-@dataclass
-class PluginConfig:
-    name: str
-    version: str
-    author: str
-    author_email: str
-    license: str
-    official: bool
-    editable: bool
-    output_dir: Path
-    repo_name: Optional[str] = None
-    pkg_name: Optional[str] = None
-
-    @property
-    def verbose_name(self):
-        return verbose_case(self.pkg_name)
-
-    def to_dict(self) -> dict:
-        data = asdict(self)
-        # Convert Path objects to strings
-        for f in fields(self):
-            if isinstance(data[f.name], Path):
-                data[f.name] = str(data[f.name])
-        return data
 
     
 @dataclass(frozen=True)

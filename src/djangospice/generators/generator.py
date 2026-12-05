@@ -3,12 +3,12 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from string import Template
 
-from .utils import (
+from djangospice.core.formatting import (
     safe_path,
-    to_kebab_case,
-    to_pascal_case,
-    to_snake_case,
-    validate_name,
+    kebab_case,
+    pascal_case,
+    snake_case,
+    proper_name,
 )
 
 
@@ -35,7 +35,7 @@ class Generator(ABC):
     ):
         self.project_root = Path(project_root or Path.cwd()).resolve()
 
-        self.artifact_name = validate_name(name) if name else None
+        self.artifact_name = proper_name(name) if name else None
 
         self.generator_type = (
             self.generator_name or self.__class__.__name__
@@ -50,9 +50,9 @@ class Generator(ABC):
         self.options = options
 
         if self.artifact_name:
-            self.class_name = to_pascal_case(self.artifact_name)
-            self.file_name = to_snake_case(self.artifact_name)
-            self.kebab_name = to_kebab_case(self.artifact_name)
+            self.class_name = pascal_case(self.artifact_name)
+            self.file_name = snake_case(self.artifact_name)
+            self.kebab_name = kebab_case(self.artifact_name)
         else:
             self.class_name = None
             self.file_name = None

@@ -1,11 +1,12 @@
 from typing import Any
 
+from djangospice.core.formatting import safe_path, pascal_case, snake_case
+
 from .generator import Generator
 from .module import ModuleGenerator
 from .app import AppGenerator as BaseAppGenerator
 from .mixins import TemplateScaffoldMixin, NamespacedTemplateMixin, ModelBindingMixin
 from .decorators import register_generator
-from .utils import safe_path
 
 
 
@@ -92,11 +93,11 @@ class ListenerGenerator(ModuleGenerator):
       
 
         if event_name:
-            from .utils import to_pascal_case, to_snake_case
+          
 
-            event_class = to_pascal_case(event_name)
-            event_file = to_snake_case(event_name)
-            app_name = to_snake_case(self.app)
+            event_class = pascal_case(event_name)
+            event_file = snake_case(event_name)
+            app_name = snake_case(self.app)
 
             context.update({
                 "event_class": event_class,

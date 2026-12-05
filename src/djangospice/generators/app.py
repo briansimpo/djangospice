@@ -1,7 +1,9 @@
 
 from pathlib import Path
+
+from djangospice.core.formatting import safe_path
+
 from .generator import Generator
-from .utils import safe_path
 
 
 class AppGenerator(Generator):

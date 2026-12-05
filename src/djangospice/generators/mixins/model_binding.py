@@ -1,4 +1,4 @@
-from djangospice.generators.utils import to_snake_case, to_pascal_case
+from djangospice.core.formatting import pascal_case, snake_case
 
 
 class ModelBindingMixin:
@@ -26,14 +26,14 @@ class ModelBindingMixin:
                 f"An application is required to resolve model '{model}'."
             )
 
-        app_name = to_snake_case(app_name)
-        model_class = to_pascal_case(model_name)
+        app_name = snake_case(app_name)
+        model_class = pascal_case(model_name)
 
         context.update({
             "model_class": model_class,
-            "model_file": to_snake_case(model_name),
+            "model_file": snake_case(model_name),
             "model_import": (
-                f"from apps.{app_name}.models.{to_snake_case(model_name)} "
+                f"from apps.{app_name}.models.{snake_case(model_name)} "
                 f"import {model_class}"
             ),
         })

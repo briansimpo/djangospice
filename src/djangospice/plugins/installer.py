@@ -6,13 +6,12 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import requests
 
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Dict, Optional
 from urllib.parse import urlparse
-
-import requests
 
 from .metadata import PluginMetadata
 from .loader import PluginLoader

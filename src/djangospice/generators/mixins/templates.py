@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from djangospice.generators.utils import safe_path, to_snake_case
+from djangospice.core.formatting import safe_path, snake_case
 
 
 class TemplateScaffoldMixin:
@@ -112,7 +112,7 @@ class NamespacedTemplateMixin:
             or self.options.get("generate_template", False)
         )
 
-        app_name = to_snake_case(self.app) if self.app else None
+        app_name = snake_case(self.app) if self.app else None
 
         namespace = self.namespace or (
             f"apps.{app_name}.apps"

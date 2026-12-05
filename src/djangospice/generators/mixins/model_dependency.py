@@ -1,4 +1,4 @@
-from djangospice.generators.utils import to_pascal_case, to_snake_case
+from djangospice.core.formatting import pascal_case, snake_case
 
 
 class ModelDependencyMixin:
@@ -25,9 +25,9 @@ class ModelDependencyMixin:
                 f"An application is required to resolve model '{model}'."
             )
 
-        model_app = to_snake_case(model_app)
-        model_name = to_pascal_case(model_name)
-        model_file = to_snake_case(model_name)
+        model_app = snake_case(model_app)
+        model_name = pascal_case(model_name)
+        model_file = snake_case(model_name)
 
         model_path = (
             self.project_root
