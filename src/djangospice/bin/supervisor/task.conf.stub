@@ -1,0 +1,12 @@
+# target=/etc/supervisor/conf.d/{{app_name}}/task.conf
+# owner=root
+# mode=644
+
+[program:{{app_name}}_task]
+directory={{app_dir}}
+command={{app_dir}}/bin/service/task.sh
+user={{user}}
+autostart=true
+autorestart=true
+stdout_logfile={{log_dir}}/{{app_name}}/task.log
+stderr_logfile={{log_dir}}/{{app_name}}/task.err

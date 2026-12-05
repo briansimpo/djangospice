@@ -71,7 +71,7 @@ import click
     show_default=".",
     help="Directory to change into before starting Gunicorn.",
 )
-def app_serve(
+def run_app(
     bind,
     workers,
     timeout,

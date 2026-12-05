@@ -32,7 +32,7 @@ from .workers import run_worker
 @click.option(
     "--app",
     "app_path",
-    default="bootstrap.celery",
+    default="bootstrap",
     show_default=True,
     help="Celery application import path.",
 )

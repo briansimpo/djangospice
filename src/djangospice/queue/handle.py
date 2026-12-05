@@ -130,7 +130,7 @@ class JobHandle:
 
     def abort(self, terminate: bool = False, signal: str = "SIGTERM") -> None:
         """
-        Cancels the job execution. If already progress, forcefully terminates the worker thread/process.
+        Cancels the job execution."
         """
         JobPersistence.cancelling(execution_id=self.id)
         

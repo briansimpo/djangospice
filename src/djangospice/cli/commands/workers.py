@@ -6,7 +6,7 @@ from celery.app.utils import find_app
 def run_worker(
     *,
     queue_name,
-    app_path="bootstrap.celery",
+    app_path="bootstrap",
     concurrency=4,
     loglevel="INFO",
     without_gossip=True,

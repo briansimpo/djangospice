@@ -30,16 +30,16 @@ from .workers import run_worker
 @click.option(
     "--app",
     "app_path",
-    default="bootstrap.celery",
+    default="bootstrap",
     show_default=True,
     help="Celery application import path.",
 )
 def schedule_work(queue_name, concurrency, loglevel, app_path):
-    """Start the Djangospice scheduling worker."""
+    """Start the Djangospice schedule worker."""
     run_worker(
         queue_name=queue_name,
         app_path=app_path,
         concurrency=concurrency,
         loglevel=loglevel,
-        worker_name="Djangospice scheduler worker",
+        worker_name="Djangospice schedule worker",
     )

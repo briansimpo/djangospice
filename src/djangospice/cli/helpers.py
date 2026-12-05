@@ -21,3 +21,6 @@ def find_project_root(start_dir: Path = None) -> Path | None:
             # Reached filesystem root
             return None
         current_dir = parent_dir
+
+
+
