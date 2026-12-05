@@ -1,8 +1,10 @@
+
+from pathlib import Path
 from .generator import Generator
 from .utils import safe_path
 
 
-class PackageGenerator(Generator):
+class AppGenerator(Generator):
     """Generate the standard directory structure for a Djangospice application."""
 
     generator_name = "app"
@@ -10,6 +12,7 @@ class PackageGenerator(Generator):
 
     template_directory = "app"
     default_template = "apps.py.tpl"
+    apps_directory = "apps"
 
     def generate(self):
         """
@@ -18,9 +21,10 @@ class PackageGenerator(Generator):
         All files are staged as artifacts. No filesystem writes are
         performed here; the GeneratorManager handles committing them.
         """
+
         apps_root = safe_path(
             self.project_root,
-            "apps",
+            self.apps_directory,
         )
 
         app_path = safe_path(
@@ -34,9 +38,22 @@ class PackageGenerator(Generator):
                 "Use --force to overwrite its generated files."
             )
 
+        # Application-specific template namespace.
+        template_root = (
+            Path("templates") / self.file_name
+        )
+
+        schedule_template = (
+            self.builtin_templates_path
+            / "schedule"
+            / "schedule.py.tpl"
+        )
+
         files = {
             "__init__.py": "",
             "apps.py": self.render_template("apps.py.tpl"),
+            "schedule.py": self.render_template(schedule_template),
+            "api/__init__.py": "",
             "models/__init__.py": "",
             "views/__init__.py": "",
             "forms/__init__.py": "",
@@ -48,8 +65,13 @@ class PackageGenerator(Generator):
             "listeners/__init__.py": "",
             "jobs/__init__.py": "",
             "notifications/__init__.py": "",
-            "scheduling/__init__.py": "",
             "mails/__init__.py": "",
+            # Templates.
+            "templates/__init__.py": "",
+            f"{template_root}/views/.gitkeep": "",
+            f"{template_root}/widgets/.gitkeep": "",
+            f"{template_root}/components/.gitkeep": "",
+            f"{template_root}/mails/.gitkeep": "",
         }
 
         targets = []
@@ -67,7 +89,7 @@ class PackageGenerator(Generator):
             )
             targets.append(apps_init)
 
-        # Prepare the application files.
+        # Prepare the application files and directories.
         for filename, content in files.items():
             target = safe_path(
                 app_path,

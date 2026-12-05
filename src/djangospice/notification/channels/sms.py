@@ -5,14 +5,14 @@ from django.contrib.auth.models import AbstractUser
 
 from djangospice.notification.channels import NotificationChannel
 from djangospice.notification.enums import Channel
-from djangospice.notification.messages import SmsMessage
+from djangospice.notification.messages import SMSMessage
 from djangospice.notification.models import Notification
 
 
 logger = logging.getLogger(__name__)
 
 
-class SMSChannel(NotificationChannel[SmsMessage]):
+class SMSChannel(NotificationChannel[SMSMessage]):
     """Delivers notifications via SMS."""
 
     channel = Channel.SMS

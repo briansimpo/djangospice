@@ -33,9 +33,7 @@ class Generator(ABC):
         template=None,
         **options,
     ):
-        self.project_root = Path(
-            project_root or Path.cwd()
-        ).resolve()
+        self.project_root = Path(project_root or Path.cwd()).resolve()
 
         self.artifact_name = validate_name(name) if name else None
 

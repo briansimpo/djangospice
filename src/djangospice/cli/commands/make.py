@@ -1,15 +1,11 @@
+
 import click
 import traceback
+
 from djangospice.generators.manager import GeneratorManager
 from djangospice.generators.registry import registry
+from djangospice.generators.conf import MODEL_GENERATORS, TEMPLATE_GENERATORS
 
-
-TEMPLATE_GENERATORS = {
-    "view",
-    "widget",
-    "component",
-    "mailable",
-}
 
 
 @click.command()
@@ -60,6 +56,10 @@ TEMPLATE_GENERATORS = {
     help="Also generate the associated event for this listener.",
 )
 @click.option(
+    "--model",
+    help="Model associated with the generated form, table or filter.",
+)
+@click.option(
     "--list",
     "list_generators",
     is_flag=True,
@@ -79,6 +79,7 @@ def make(
     template_path,
     listener_name,
     event_name,
+    model,
     list_generators,
 ):
     """Generate Djangospice application components."""
@@ -88,12 +89,12 @@ def make(
 
         generators = registry.all()
 
-        for name, generator_class in sorted(generators.items()):
+        for generator_name, generator_class in sorted(generators.items()):
             description = (
                 generator_class.description or "No description"
             )
 
-            click.echo(f"  {name:<16} {description}")
+            click.echo(f"  {generator_name:<16} {description}")
 
         return
 
@@ -105,6 +106,7 @@ def make(
 
     generator = generator.lower()
 
+    # Template generation validation.
     if generate_template and with_template:
         raise click.UsageError(
             "Use either --template or --with-template, not both."
@@ -118,6 +120,20 @@ def make(
             "components and mailables."
         )
 
+    # Model binding validation.
+    if model and generator not in MODEL_GENERATORS:
+        raise click.UsageError(
+            "--model can only be used with form, table and filter generators."
+        )
+
+    if generator in MODEL_GENERATORS and not model:
+        raise click.UsageError(
+            f"The {generator} generator requires --model. "
+            f"Example: djangospice make {generator} My{generator.title()} "
+            "--app myapp --model MyModel"
+        )
+
+    # Event and listener generation validation.
     if listener_name and generator != "event":
         raise click.UsageError(
             "--listener can only be used with the event generator."
@@ -150,14 +166,16 @@ def make(
             template_path=template_path,
             listener=listener_name,
             event=event_name,
+            model=model,
         )
 
     except Exception:
         traceback.print_exc()
+
         raise click.ClickException(
             "Generator execution failed. See traceback above."
         )
-    
+
     if dry_run:
         click.echo("Files that would be generated:")
 

@@ -1,6 +1,4 @@
 
-from pathlib import Path
-
 from .generator import Generator
 from .utils import safe_path
 
@@ -8,22 +6,17 @@ from .utils import safe_path
 class ModuleGenerator(Generator):
 
     module_directory = None
+    apps_directory = "apps"
 
     def output_directory(self):
+        apps_root = safe_path(self.project_root, self.apps_directory)
+        
         if self.custom_path:
-            base = safe_path(
-                self.project_root,
-                self.custom_path,
-            )
+            base = safe_path(self.project_root, self.custom_path)
         elif self.app:
-            base = safe_path(
-                self.project_root,
-                Path("apps") / self.app,
-            )
+            base = safe_path(apps_root, self.app)
         else:
-            base = safe_path(self.project_root,
-                "apps",
-            )
+            base = safe_path(apps_root)
 
         if self.module_directory:
             base = safe_path(base, self.module_directory)

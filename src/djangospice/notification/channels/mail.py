@@ -19,7 +19,7 @@ class MailChannel(NotificationChannel[MailMessage]):
     def send(self, notification: Notification, *, user: AbstractUser = None):
         message = self.message(notification)
 
-        if not message or not user.email:
+        if not message:
             return None
 
         message.send()

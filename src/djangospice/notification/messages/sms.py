@@ -1,7 +1,7 @@
 from djangospice.core.serializable import Serializable
 
 
-class SmsMessage(Serializable):
+class SMSMessage(Serializable):
 
     def __init__(
         self,

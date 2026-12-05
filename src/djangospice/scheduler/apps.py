@@ -5,8 +5,8 @@ from djangospice.package import AppConfig
 logger = logging.getLogger(__name__)
 
 
-class ScheduleConfig(AppConfig):
-    name = "djangospice.schedule"
+class SchedulerConfig(AppConfig):
+    name = "djangospice.scheduler"
 
     def ready(self):
         

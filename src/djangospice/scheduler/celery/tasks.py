@@ -16,7 +16,7 @@ def dispatch_scheduled_tasks():
 
     """
 
-    from djangospice.schedule.runtime import get_scheduler_dispatcher
+    from djangospice.scheduler.runtime import get_scheduler_dispatcher
 
     dispatcher = get_scheduler_dispatcher()
 

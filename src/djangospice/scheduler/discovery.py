@@ -23,7 +23,7 @@ class ScheduleDiscovery:
             ...
     """
 
-    MODULE_NAME = "scheduling"
+    MODULE_NAME = "schedule"
 
     def __init__(self, schedule_registry: ScheduleRegistry | None = None):
         self.registry = (

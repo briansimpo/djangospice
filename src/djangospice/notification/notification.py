@@ -10,7 +10,7 @@ from .messages import (
     DatabaseMessage,
     MailMessage,
     PushMessage,
-    SmsMessage,
+    SMSMessage,
 )
 
 
@@ -101,7 +101,7 @@ class Notification:
         """Build a mail message payload."""
         return None
 
-    def to_sms(self, user) -> SmsMessage | None:
+    def to_sms(self, user) -> SMSMessage | None:
         """Build an SMS message payload."""
         return None
 
